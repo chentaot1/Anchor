@@ -129,7 +129,7 @@ private val AI_TOOLS =
 /**
  * Windows 11 On-Device Harbor Captain Studio.
  * Provides instant task breakdown, brain dump extraction, smart triage,
- * and derailed day replanning powered 100% locally by Captain (Supra Q8).
+ * and derailed day replanning powered 100% locally by Captain.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -148,6 +148,7 @@ fun DesktopAiScreen(
     val syllabusItems by db.syllabusItems.collectAsState()
     val engineStatus by DesktopAiEngine.engineStatus.collectAsState()
     val isModelReady = engineStatus is LlamaServerStatus.Ready
+    val captainStatusLabel = if (isModelReady) "Captain · offline" else "Captain · built in"
 
     var selectedTool by remember(initialTool) { mutableIntStateOf(initialTool.coerceIn(0, AI_TOOLS.lastIndex)) }
 
@@ -294,7 +295,7 @@ fun DesktopAiScreen(
                                     modifier = Modifier.size(13.dp),
                                 )
                                 Text(
-                                    text = if (isModelReady) "Captain · offline" else "TinyBERT · built in",
+                                    text = captainStatusLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isModelReady) captainTextColor else tokens.muted,
@@ -349,7 +350,7 @@ fun DesktopAiScreen(
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(
-                                        text = if (isModelReady) "Captain · offline" else "TinyBERT · built in",
+                                        text = captainStatusLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isModelReady) captainTextColor else tokens.muted,

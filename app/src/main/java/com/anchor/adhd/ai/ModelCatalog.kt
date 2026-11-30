@@ -21,8 +21,8 @@ object ModelCatalog {
     val entries = listOf(
         ModelCatalogEntry(
             id = "captain-q8",
-            label = "Captain · Supra Q8 (on-device)",
-            subtitle = "Optional download · merged Captain GGUF · CPU",
+            label = "Captain",
+            subtitle = "Optional download for offline chat and tailored breakdowns",
             filename = ModelDownloadManager.MODEL_FILENAME,
             url = ModelDownloadManager.DEFAULT_MODEL_URL,
             sizeBytes = DesktopInferenceProfile.MODEL_BYTES,

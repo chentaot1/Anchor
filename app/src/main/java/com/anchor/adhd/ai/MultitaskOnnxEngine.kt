@@ -32,8 +32,10 @@ object MultitaskOnnxEngine {
                 val loaded = OrtSession.SessionOptions().use { environment.createSession(graph.absolutePath, it) }
                 MultitaskTriageClassifier(tokenizer, Runner(environment, loaded)).also { classifier = it }
             }
+        } catch (e: Exception) {
+            throw IllegalStateException("Captain couldn't load the built-in task tools.", e)
         } catch (e: LinkageError) {
-            throw IllegalStateException("TinyBERT runtime could not load", e)
+            throw IllegalStateException("Captain couldn't load the built-in task tools.", e)
         }
     }
 

@@ -165,29 +165,32 @@ fun ModelOnboardingScreen(
                 }
                 Switch(checked = syllabusEnabled, onCheckedChange = null, enabled = !finishing)
             }
-            Text("Offline AI, optional", style = MaterialTheme.typography.titleLarge)
-            Text("Tasks, timers, habits and basic task breakdowns work without a model. Download the model for tailored AI breakdowns and chat that run on your device.")
-            Text("Download: $sizeLabel from GitHub. Model: Captain · Supra Q8 (merged GGUF). Allow $sizeLabel of storage plus 500 MB free space. Wi-Fi is recommended.")
-            Text("Only the model file is downloaded. Your tasks and conversations stay on your device. No download starts unless you choose it; you can download later in Settings → AI.")
-            if (!runtimeAvailable) Text("Local AI is unavailable on this device. You can still use Anchor's planning and focus tools.")
-            if (!enoughSpace && !installed && !progress.active) Text("Not enough free storage for the model. Free space or skip for now.", color = MaterialTheme.colorScheme.error)
+            Text("Captain", style = MaterialTheme.typography.titleLarge)
+            Text("Brain Dump and Triage are built in. The optional download adds tailored breakdowns and offline chat. You can also download it later in Settings → AI.")
+            Text("The download is $sizeLabel. Allow an extra 500 MB of free space. Your tasks and conversations stay on your device.")
+            if (!runtimeAvailable) Text("Captain chat is unavailable on this device. You can still use Anchor's planning and focus tools.")
+            if (!enoughSpace && !installed && !progress.active) Text("Free up storage to download Captain or skip for now.", color = MaterialTheme.colorScheme.error)
             if (progress.active) {
                 LinearProgressIndicator(
                     progress = { if (progress.totalBytes > 0) (progress.bytesRead.toFloat() / progress.totalBytes).coerceIn(0f, 1f) else 0f },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Downloading model… ${progress.bytesRead / 1_000_000} MB", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text("Downloading Captain… ${progress.bytesRead / 1_000_000} MB", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 TextButton(onClick = onPause, enabled = !finishing) { Text("Pause download") }
             }
             progress.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (installed) Text("Model ready for offline AI", color = MaterialTheme.colorScheme.primary)
             OutlinedButton(
                 onClick = onDownload,
                 enabled = !finishing && !installed && !progress.active && runtimeAvailable && enoughSpace,
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(16.dp),
             ) {
-                Text(when { installed -> "Model ready"; progress.active -> "Downloading…"; progress.error != null -> "Retry download ($sizeLabel)"; else -> "Download model ($sizeLabel)" })
+                Text(when {
+                    installed -> "Download complete"
+                    progress.active -> "Downloading…"
+                    progress.error != null -> "Retry download ($sizeLabel)"
+                    else -> "Download Captain ($sizeLabel)"
+                })
             }
             OutlinedButton(
                 onClick = onContinue,

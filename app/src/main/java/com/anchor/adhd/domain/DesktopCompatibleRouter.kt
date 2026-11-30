@@ -41,7 +41,7 @@ sealed class SmartRouteResult {
 
     data object BrainDump : SmartRouteResult() {
         override val headline = "Brain dump"
-        override val detail = "Extract tasks with TinyBERT."
+        override val detail = "Extract tasks with Captain."
     }
 
     data class QuickNote(

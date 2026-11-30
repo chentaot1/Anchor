@@ -7,6 +7,8 @@ Anchor is an offline-first planner for Android and Windows. Capture tasks, choos
 - **Android:** Install the signed ARM64 APK from the [releases page](https://github.com/chentaot1/Anchor/releases). Requires Android 9 or later.
 - **Windows:** Download the MSI or EXE installer from the [releases page](https://github.com/chentaot1/Anchor/releases). The installer includes a Java runtime. Native distraction controls are designed for Windows 11.
 
+On Android, open the downloaded APK and allow installation from your file manager or browser if Android prompts. To enable app protection, open **More → App Blocker → Accessibility settings** and enable Anchor. On Samsung devices, set Anchor’s battery usage to **Unrestricted** so Android can keep the service running.
+
 Planning, focus, and the built-in task tools work offline. Captain’s local model is an optional download. Review imported deadlines before using them in your plan.
 
 ## Build and release
@@ -15,4 +17,6 @@ Planning, focus, and the built-in task tools work offline. Captain’s local mod
 - [Shared theme and design tokens](DESIGN.md)
 - [Third-party notices](licenses/THIRD_PARTY_NOTICES.txt)
 
-The original project history lives in [Anchor-legacy](https://github.com/chentaot1/Anchor-legacy). This source is licensed under [AGPL-3.0-only](LICENSE). Third-party components retain their own licenses.
+The [Android app](app/) and [desktop app](desktopApp/) use [shared Kotlin code](shared/) for planning logic, AI triage, and theme tokens.
+
+The original project history and longer development notes live in [Anchor Legacy](https://github.com/chentaot1/Anchor-Legacy), along with the [desktop feature demos](https://github.com/chentaot1/Anchor-Legacy/tree/docs/core-feature-demos). This source is licensed under [AGPL-3.0-only](LICENSE). Third-party components retain their own licenses.

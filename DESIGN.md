@@ -7,7 +7,7 @@ The locked cross-platform design system for Anchor on **Android** (`app`) and **
 - **Scope:** App screens (Compose Multiplatform + Material 3)
 - **Direction:** Warm Harbor Paper-Soft with Soul (editorial surface discipline + tactile warmth + Committed Deep-Harbor NOW beacon plate + Living Tide focus chronometer)
 - **Posture:** Committed on the single `Next action` focal plate (`#15263B` light / `#182B44` dark); Restrained everywhere else
-- **Modes:** `light+dark` parity (Morning Harbor light, Night Harbor dark, System default; never inverted)
+- **Modes:** Morning Harbor (light), Night Harbor (dark), and Sunset Harbor (dark). System follows the device and selects Morning or Night. Sunset is selectable in appearance settings on both clients and in Android onboarding.
 - **Motion:** State-only (`120ms` micro press/color, `220ms` short state/tab, `320ms` sheet/dialog) plus the single calm 0.1 Hz rising water tide inside active `FocusCanvas` (frozen to a static horizon under reduced motion); zero decorative loops
 - **Scene:** No drawn harbor landscape (`GardenScene` removed); real focus data drives the `Weekly Tide` / `Today's Tide` rhythm strip on Home and the rising water tide inside `FocusCanvas`
 - **AI Identity:** **Captain** (`Harbor Captain`), styled exclusively in starboard teal
@@ -15,6 +15,8 @@ The locked cross-platform design system for Anchor on **Android** (`app`) and **
 ## Tokens
 
 Source of truth: `shared/src/commonMain/kotlin/com/anchor/adhd/ui/theme/AnchorColors.kt`, `AnchorTokens.kt`, and `AnchorColorSchemes.kt`.
+
+Sunset Harbor swaps the warm and cool accents used by Morning and Night. Its informational primary is rose-gold (`#E3A07A`), its next-action beacon is blue (`#72ADDF`), and Captain keeps a teal accent (`#5ECFC4`). Its warm dark surfaces and the full palette are defined in `SunsetHarborTokens`.
 
 | Role | Morning Harbor (Light) | Night Harbor (Dark) | Usage |
 | --- | --- | --- | --- |

@@ -82,12 +82,6 @@ private fun HomePreviewContent() {
             Text("2 sessions today, 45 min focused", style = MaterialTheme.typography.bodyMedium, color = tokens.muted)
         }
 
-        AnchorTodayTideStrip(
-            todayMinutes = 45,
-            goalMinutes = 50,
-            stageLabel = "Growing"
-        )
-
         AnchorBeaconPlate(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = "Next action",
@@ -118,6 +112,12 @@ private fun HomePreviewContent() {
                 tint = tokens.beaconPlateCaptain
             )
         }
+
+        AnchorTodayTideStrip(
+            todayMinutes = 45,
+            goalMinutes = 50,
+            stageLabel = "Growing"
+        )
 
         AnchorWell(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AnchorSectionHeader("Quick start", trailingLabel = "Session length")

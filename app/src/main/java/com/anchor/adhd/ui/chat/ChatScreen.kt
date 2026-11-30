@@ -25,15 +25,18 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anchor.adhd.ai.ModelDownloadManager
 import com.anchor.adhd.ui.components.AnchorChip
 import com.anchor.adhd.ui.components.AnchorHairline
 import com.anchor.adhd.ui.components.AnchorQuietButton
@@ -70,6 +74,7 @@ fun ChatScreen(vm: AnchorViewModel, modifier: Modifier = Modifier) {
     val lastTask by vm.lastChatTaskTitle.collectAsStateWithLifecycle()
     val panic by vm.chatSheetPanic.collectAsStateWithLifecycle()
     val undoCount by vm.undoCount.collectAsStateWithLifecycle()
+    val modelReady by vm.modelDownloaded.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     var panicInput by rememberSaveable { mutableStateOf("") }
     val chips = remember(lastTask, undoCount, panic) {
@@ -103,6 +108,18 @@ fun ChatScreen(vm: AnchorViewModel, modifier: Modifier = Modifier) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (!panic && !modelReady && vm.aiNativeRuntime) {
+                val entry = vm.modelCatalogEntries().first()
+                val progress by vm.downloadProgress.collectAsStateWithLifecycle(ModelDownloadManager.Progress(0, 0, false))
+                CaptainChatSetup(
+                    sizeLabel = entry.sizeLabel(),
+                    progress = progress,
+                    hasSpace = { vm.freeDiskBytes() >= vm.requiredModelFreeBytes(entry) },
+                    onDownload = { vm.downloadModelEntry(entry.id) },
+                    onPause = vm::pauseModelDownload,
+                    modifier = Modifier.padding(horizontal = AnchorSpacing.screenHorizontal, vertical = 4.dp),
+                )
+            }
             if (panic) {
                 OutlinedTextField(
                     value = panicInput,
@@ -185,6 +202,65 @@ fun ChatScreen(vm: AnchorViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun CaptainChatSetup(
+    sizeLabel: String,
+    progress: ModelDownloadManager.Progress,
+    hasSpace: () -> Boolean,
+    onDownload: () -> Unit,
+    onPause: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showSetup by rememberSaveable { mutableStateOf(false) }
+    val tokens = LocalAnchorTokens.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (progress.active) {
+            AnchorQuietButton(label = "Pause download", onClick = onPause, tint = tokens.captain)
+            LinearProgressIndicator(
+                progress = { (progress.bytesRead.toFloat() / progress.totalBytes.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Downloading Captain…", style = MaterialTheme.typography.bodySmall)
+        } else {
+            AnchorQuietButton(
+                label = "Set up offline chat",
+                onClick = { showSetup = true },
+                tint = tokens.captain,
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+            progress.error?.let { error ->
+                Text(
+                    if (error.contains("paused", ignoreCase = true)) "Download paused. Set up offline chat to resume."
+                    else "The download was interrupted. Try again when you’re ready.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.clayRose,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
+    }
+    if (showSetup && !progress.active) {
+        val enoughSpace = hasSpace()
+        AlertDialog(
+            onDismissRequest = { showSetup = false },
+            title = { Text("Set up offline chat") },
+            text = {
+                Text(
+                    if (enoughSpace) "Download $sizeLabel to chat with Captain and get tailored task breakdowns. Your conversations stay on this device."
+                    else "Free up enough space for the remaining download and an extra 500 MB, then try again."
+                )
+            },
+            confirmButton = {
+                if (enoughSpace) TextButton(onClick = {
+                    showSetup = false
+                    onDownload()
+                }) { Text(if (progress.bytesRead > 0) "Resume download" else "Download Captain") }
+            },
+            dismissButton = { TextButton(onClick = { showSetup = false }) { Text("Not now") } },
+        )
     }
 }
 

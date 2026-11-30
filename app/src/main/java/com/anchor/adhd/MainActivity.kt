@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
             }
 
             AnchorTheme(palette = harborPalette) {
-                ModelOnboarding(container, appearanceMode) {
+                ModelOnboarding(container) {
                     AnchorRoot(
                         container = container,
                         initialInboxText = params.sharedText,

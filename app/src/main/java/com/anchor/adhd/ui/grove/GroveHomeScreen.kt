@@ -196,14 +196,7 @@ fun GroveHomeScreen(
                     .padding(bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(AnchorSpacing.sectionGap)
             ) {
-                // 1. Today's Tide real-data progress strip
-                AnchorTodayTideStrip(
-                    todayMinutes = todayFocusMinutes,
-                    goalMinutes = focusDurations.first.coerceAtLeast(15),
-                    stageLabel = stageLabel
-                )
-
-                // 2. Committed Deep-Harbor Next Action Plate
+                // Next action
                 AnchorBeaconPlate(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -419,7 +412,13 @@ fun GroveHomeScreen(
                     }
                 }
 
-                // 3. Quick start duration presets (Level 2 tonal well)
+                AnchorTodayTideStrip(
+                    todayMinutes = todayFocusMinutes,
+                    goalMinutes = focusDurations.first.coerceAtLeast(15),
+                    stageLabel = stageLabel
+                )
+
+                // Quick start duration presets
                 AnchorWell(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AnchorSectionHeader(
                         title = "Quick start",

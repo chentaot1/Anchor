@@ -62,6 +62,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -267,19 +269,7 @@ internal fun DesktopSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
 
-        Column {
-            Text(
-                text = "Anchor Settings & Windows Storage",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = tokens.ink,
-            )
-            Text(
-                text = "Manage focus durations, on-device AI inference, and local persistence",
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.primary.copy(alpha = 0.8f),
-            )
-        }
+        Text("Settings", style = MaterialTheme.typography.headlineSmall, color = tokens.ink)
 
         DesktopSettingsSection("Appearance") {
             FlowRow(
@@ -297,7 +287,7 @@ internal fun DesktopSettingsScreen(
             }
         }
 
-        DesktopSettingsSection("Local AI") {
+        DesktopSettingsSection("Captain") {
             DesktopSettingsInset {
                 // Header Row with Toggle
                 Row(
@@ -305,7 +295,7 @@ internal fun DesktopSettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier =
                                 Modifier
@@ -324,13 +314,18 @@ internal fun DesktopSettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "On-Device AI Engine",
+                                text = "Offline chat",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = tokens.ink,
                             )
                             Text(
-                                text = if (modelExists) modelFile.nameWithoutExtension else "On-Device GGUF Engine",
+                                text = when {
+                                    !aiEnabled -> "Turn on to use offline chat."
+                                    engineStatus is LlamaServerStatus.Ready -> "Ready"
+                                    engineStatus is LlamaServerStatus.Starting -> "Starting Captain…"
+                                    else -> "Finish setup to use offline chat."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.captain,
                             )
@@ -340,6 +335,7 @@ internal fun DesktopSettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(
                             checked = aiEnabled,
+                            modifier = Modifier.semantics { contentDescription = "Offline chat" },
                             onCheckedChange = { enabled ->
                                 scope.launch {
                                     prefs.setAiEnabled(enabled)
@@ -366,346 +362,349 @@ internal fun DesktopSettingsScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Status Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                DesktopDisclosure(
+                    title = "Chat setup and diagnostics",
+                    subtitle = "Choose a local file and test offline chat",
                 ) {
-                    // Status Badge
-                    val statusText =
-                        when (engineStatus) {
-                            is LlamaServerStatus.Ready -> "Active and ready (Port ${(engineStatus as LlamaServerStatus.Ready).port})"
-                            is LlamaServerStatus.Starting -> "Starting / loading weights…"
-                            is LlamaServerStatus.Error -> "ERROR: ${(engineStatus as LlamaServerStatus.Error).message}"
-                            is LlamaServerStatus.Disabled -> "Disabled (instant heuristic)"
-                            LlamaServerStatus.Idle -> "Idle (instant heuristic)"
-                        }
-                    val statusColor =
-                        when (engineStatus) {
-                            is LlamaServerStatus.Ready -> tokens.sage
-                            is LlamaServerStatus.Starting -> tokens.beacon
-                            is LlamaServerStatus.Error -> tokens.clayRose
-                            else -> tokens.muted
-                        }
-
-                    Surface(
-                        shape = RoundedCornerShape(AnchorSpacing.radiusChip),
-                        color = statusColor.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.4f)),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(statusColor),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = statusColor,
-                            )
-                        }
-                    }
-
-                    // Model File Badge
-                    val modelSizeText =
-                        if (modelExists) {
-                            val sizeGb = modelFile.length() / (1024.0 * 1024.0 * 1024.0)
-                            if (sizeGb >= 1.0) "%.2f GB Found".format(sizeGb) else "%.0f MB Found".format(modelFile.length() / (1024.0 * 1024.0))
-                        } else {
-                            "File Missing"
-                        }
-                    val modelColor = if (modelExists) tokens.sage else tokens.beacon
-                    Surface(
-                        shape = RoundedCornerShape(AnchorSpacing.radiusChip),
-                        color = modelColor.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, modelColor.copy(alpha = 0.4f)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = if (modelExists) Icons.Default.CheckCircle else Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = modelColor,
-                                modifier = Modifier.size(12.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = modelSizeText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = modelColor,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // File path display + Browse GGUF button
-                Surface(
-                    shape = RoundedCornerShape(AnchorSpacing.radiusCard),
-                    color = tokens.paper2.copy(alpha = 0.6f),
-                    border = BorderStroke(1.dp, tokens.rule),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                    // Status Row
                     Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Selected model",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
-                                color = tokens.muted,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (modelFile.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true)) "Captain" else aiModelPath,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = tokens.ink2,
-                                fontSize = 11.sp,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        OutlinedButton(
-                            onClick = {
-                                val dialog =
-                                    java.awt.FileDialog(
-                                        null as java.awt.Frame?,
-                                        "Select On-Device GGUF Model",
-                                        java.awt.FileDialog.LOAD,
-                                    )
-                                dialog.file = "*.gguf"
-                                dialog.isVisible = true
-                                val dir = dialog.directory
-                                val file = dialog.file
-                                if (dir != null && file != null) {
-                                    val selectedFile = File(dir, file)
-                                    if (selectedFile.exists() && selectedFile.isFile) {
-                                        scope.launch {
-                                            prefs.setAiModelPath(selectedFile.absolutePath)
-                                            DesktopAiEngine.initialize(
-                                                scope = scope,
-                                                modelPath = selectedFile.absolutePath,
-                                                binaryPath = aiBinaryPath,
-                                                enabled = true,
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                            border = BorderStroke(1.dp, tokens.captain.copy(alpha = 0.5f)),
+                        // Status Badge
+                        val statusText =
+                            when (engineStatus) {
+                                is LlamaServerStatus.Ready -> "Active and ready (Port ${(engineStatus as LlamaServerStatus.Ready).port})"
+                                is LlamaServerStatus.Starting -> "Starting / loading weights…"
+                                is LlamaServerStatus.Error -> "ERROR: ${(engineStatus as LlamaServerStatus.Error).message}"
+                                is LlamaServerStatus.Disabled -> "Offline chat is off"
+                                LlamaServerStatus.Idle -> "Offline chat has not started"
+                            }
+                        val statusColor =
+                            when (engineStatus) {
+                                is LlamaServerStatus.Ready -> tokens.sage
+                                is LlamaServerStatus.Starting -> tokens.beacon
+                                is LlamaServerStatus.Error -> tokens.clayRose
+                                else -> tokens.muted
+                            }
+
+                        Surface(
+                            shape = RoundedCornerShape(AnchorSpacing.radiusChip),
+                            color = statusColor.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.4f)),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = null,
-                                tint = tokens.captain,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Browse GGUF...", color = tokens.captain, style = MaterialTheme.typography.labelSmall)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(statusColor),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                )
+                            }
+                        }
+
+                        // Model File Badge
+                        val modelSizeText =
+                            if (modelExists) {
+                                val sizeGb = modelFile.length() / (1024.0 * 1024.0 * 1024.0)
+                                if (sizeGb >= 1.0) "%.2f GB Found".format(sizeGb) else "%.0f MB Found".format(modelFile.length() / (1024.0 * 1024.0))
+                            } else {
+                                "File Missing"
+                            }
+                        val modelColor = if (modelExists) tokens.sage else tokens.beacon
+                        Surface(
+                            shape = RoundedCornerShape(AnchorSpacing.radiusChip),
+                            color = modelColor.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, modelColor.copy(alpha = 0.4f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = if (modelExists) Icons.Default.CheckCircle else Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = modelColor,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = modelSizeText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = modelColor,
+                                )
+                            }
                         }
                     }
-                }
 
-                if (discoveredModels.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = "Detected local models",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        color = tokens.muted,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
 
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        discoveredModels.take(5).forEach { file ->
-                            val isSelected = file.absolutePath.equals(aiModelPath, ignoreCase = true)
-                            val sizeGb = file.length() / (1024.0 * 1024.0 * 1024.0)
-                            val sizeStr = if (sizeGb >= 1.0) "%.2f GB".format(sizeGb) else "%.0f MB".format(file.length() / (1024.0 * 1024.0))
-
-                            Surface(
-                                shape = RoundedCornerShape(AnchorSpacing.radiusCard),
-                                color = if (isSelected) tokens.captain.copy(alpha = 0.18f) else tokens.paper2.copy(alpha = 0.5f),
-                                border = BorderStroke(1.dp, if (isSelected) tokens.captain.copy(alpha = 0.7f) else tokens.rule),
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    if (!isSelected) {
-                                        scope.launch {
-                                            prefs.setAiModelPath(file.absolutePath)
-                                            DesktopAiEngine.initialize(
-                                                scope = scope,
-                                                modelPath = file.absolutePath,
-                                                binaryPath = aiBinaryPath,
-                                                enabled = true,
-                                            )
+                    // File path display + Browse GGUF button
+                    Surface(
+                        shape = RoundedCornerShape(AnchorSpacing.radiusCard),
+                        color = tokens.paper2.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, tokens.rule),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Selected model",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = tokens.muted,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (modelFile.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true)) "Captain" else aiModelPath,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = tokens.ink2,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    val dialog =
+                                        java.awt.FileDialog(
+                                            null as java.awt.Frame?,
+                                            "Choose a model file",
+                                            java.awt.FileDialog.LOAD,
+                                        )
+                                    dialog.file = "*.gguf"
+                                    dialog.isVisible = true
+                                    val dir = dialog.directory
+                                    val file = dialog.file
+                                    if (dir != null && file != null) {
+                                        val selectedFile = File(dir, file)
+                                        if (selectedFile.exists() && selectedFile.isFile) {
+                                            scope.launch {
+                                                prefs.setAiModelPath(selectedFile.absolutePath)
+                                                DesktopAiEngine.initialize(
+                                                    scope = scope,
+                                                    modelPath = selectedFile.absolutePath,
+                                                    binaryPath = aiBinaryPath,
+                                                    enabled = true,
+                                                )
+                                            }
                                         }
                                     }
                                 },
+                                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                                border = BorderStroke(1.dp, tokens.captain.copy(alpha = 0.5f)),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                Icon(
+                                    imageVector = Icons.Default.Folder,
+                                    contentDescription = null,
+                                    tint = tokens.captain,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Choose file…", color = tokens.captain, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+
+                    if (discoveredModels.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Detected local models",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = tokens.muted,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            discoveredModels.take(5).forEach { file ->
+                                val isSelected = file.absolutePath.equals(aiModelPath, ignoreCase = true)
+                                val sizeGb = file.length() / (1024.0 * 1024.0 * 1024.0)
+                                val sizeStr = if (sizeGb >= 1.0) "%.2f GB".format(sizeGb) else "%.0f MB".format(file.length() / (1024.0 * 1024.0))
+
+                                Surface(
+                                    shape = RoundedCornerShape(AnchorSpacing.radiusCard),
+                                    color = if (isSelected) tokens.captain.copy(alpha = 0.18f) else tokens.paper2.copy(alpha = 0.5f),
+                                    border = BorderStroke(1.dp, if (isSelected) tokens.captain.copy(alpha = 0.7f) else tokens.rule),
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        if (!isSelected) {
+                                            scope.launch {
+                                                prefs.setAiModelPath(file.absolutePath)
+                                                DesktopAiEngine.initialize(
+                                                    scope = scope,
+                                                    modelPath = file.absolutePath,
+                                                    binaryPath = aiBinaryPath,
+                                                    enabled = true,
+                                                )
+                                            }
+                                        }
+                                    },
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Icon(
-                                            imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.Storage,
-                                            contentDescription = null,
-                                            tint = if (isSelected) tokens.captain else tokens.muted,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Text(
-                                            text = if (file.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true)) "Captain" else file.name,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) tokens.ink else tokens.ink2,
-                                            fontSize = 12.sp,
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                            Icon(
+                                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.Storage,
+                                                contentDescription = null,
+                                                tint = if (isSelected) tokens.captain else tokens.muted,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text(
+                                                text = if (file.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true)) "Captain" else file.name,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) tokens.ink else tokens.ink2,
+                                                fontSize = 12.sp,
+                                            )
+                                        }
+
+                                        AnchorChip(
+                                            label = if (isSelected) "ACTIVE • $sizeStr" else sizeStr,
+                                            selected = isSelected,
+                                            captainAccent = isSelected,
+                                            onClick = {
+                                                if (!isSelected) {
+                                                    scope.launch {
+                                                        prefs.setAiModelPath(file.absolutePath)
+                                                        DesktopAiEngine.initialize(
+                                                            scope = scope,
+                                                            modelPath = file.absolutePath,
+                                                            binaryPath = aiBinaryPath,
+                                                            enabled = true,
+                                                        )
+                                                    }
+                                                }
+                                            },
                                         )
                                     }
-
-                                    AnchorChip(
-                                        label = if (isSelected) "ACTIVE • $sizeStr" else sizeStr,
-                                        selected = isSelected,
-                                        captainAccent = isSelected,
-                                        onClick = {
-                                            if (!isSelected) {
-                                                scope.launch {
-                                                    prefs.setAiModelPath(file.absolutePath)
-                                                    DesktopAiEngine.initialize(
-                                                        scope = scope,
-                                                        modelPath = file.absolutePath,
-                                                        binaryPath = aiBinaryPath,
-                                                        enabled = true,
-                                                    )
-                                                }
-                                            }
-                                        },
-                                    )
                                 }
                             }
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Action Row: Test AI Inference
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Zero cloud dependency: 100% private, offline, on-device inference.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.muted,
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    Button(
-                        onClick = {
-                            if (!isRunningTest) {
-                                isRunningTest = true
-                                testResult = null
-                                scope.launch {
-                                    val res = DesktopAiEngine.testInference()
-                                    testResult = res
-                                    isRunningTest = false
-                                }
-                            }
-                        },
-                        enabled = !isRunningTest && aiEnabled,
-                        shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = tokens.captain,
-                                contentColor = if (tokens.isDark) tokens.captainInk else tokens.surface,
-                            ),
-                    ) {
-                        if (isRunningTest) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = if (tokens.isDark) tokens.captainInk else tokens.surface,
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Testing...")
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Test AI Inference")
-                        }
-                    }
-                }
-
-                // Test result box if available
-                testResult?.let { res ->
                     Spacer(modifier = Modifier.height(14.dp))
-                    Surface(
-                        shape = RoundedCornerShape(AnchorSpacing.radiusCard),
-                        color = if (res.success) tokens.sageSoft.copy(alpha = 0.6f) else tokens.clayRoseSoft.copy(alpha = 0.6f),
-                        border =
-                            BorderStroke(
-                                1.dp,
-                                if (res.success) tokens.sage.copy(alpha = 0.4f) else tokens.clayRose.copy(alpha = 0.4f),
-                            ),
+
+                    // Action Row: Test AI Inference
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = if (res.success) "BENCHMARK PASSED" else "TEST FAILED",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (res.success) tokens.sage else tokens.clayRose,
+                        Text(
+                            text = "Zero cloud dependency: 100% private, offline, on-device inference.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.muted,
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        Button(
+                            onClick = {
+                                if (!isRunningTest) {
+                                    isRunningTest = true
+                                    testResult = null
+                                    scope.launch {
+                                        val res = DesktopAiEngine.testInference()
+                                        testResult = res
+                                        isRunningTest = false
+                                    }
+                                }
+                            },
+                            enabled = !isRunningTest && aiEnabled,
+                            shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = tokens.captain,
+                                    contentColor = if (tokens.isDark) tokens.captainInk else tokens.surface,
+                                ),
+                        ) {
+                            if (isRunningTest) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = if (tokens.isDark) tokens.captainInk else tokens.surface,
+                                    strokeWidth = 2.dp,
                                 )
-                                if (res.success) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Testing...")
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Test offline chat")
+                            }
+                        }
+                    }
+
+                    // Test result box if available
+                    testResult?.let { res ->
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Surface(
+                            shape = RoundedCornerShape(AnchorSpacing.radiusCard),
+                            color = if (res.success) tokens.sageSoft.copy(alpha = 0.6f) else tokens.clayRoseSoft.copy(alpha = 0.6f),
+                            border =
+                                BorderStroke(
+                                    1.dp,
+                                    if (res.success) tokens.sage.copy(alpha = 0.4f) else tokens.clayRose.copy(alpha = 0.4f),
+                                ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
                                     Text(
-                                        text = "${"%.1f".format(res.tokensPerSecond)} tok/s • ${res.durationMillis}ms",
+                                        text = if (res.success) "BENCHMARK PASSED" else "TEST FAILED",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = tokens.beacon,
+                                        color = if (res.success) tokens.sage else tokens.clayRose,
                                     )
+                                    if (res.success) {
+                                        Text(
+                                            text = "${"%.1f".format(res.tokensPerSecond)} tok/s • ${res.durationMillis}ms",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = tokens.beacon,
+                                        )
+                                    }
                                 }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = if (res.success) res.outputText else (res.error ?: "Unknown error"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = tokens.ink2,
+                                )
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = if (res.success) res.outputText else (res.error ?: "Unknown error"),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = tokens.ink2,
-                            )
                         }
                     }
                 }

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -73,6 +75,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -317,194 +323,392 @@ fun DesktopBlockerScreen(
                 .padding(horizontal = 28.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // Title & Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text(
-                    text = "Distraction Shield & App Blocker",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.ink,
-                )
-                Text(
-                    text = "Native Win32 process & browser tab scanner (<0.05% CPU)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.primary.copy(alpha = 0.8f),
-                )
-            }
-
-            // Test Shield Button
-            OutlinedButton(
-                onClick = onTestRescueShield,
-                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                border = BorderStroke(1.dp, tokens.primary),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.primary),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Visibility,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Preview Rescue Overlay", fontWeight = FontWeight.SemiBold)
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Blocker", style = MaterialTheme.typography.headlineSmall, color = tokens.ink)
+            Text(
+                "Choose which apps or websites to block and when.",
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.muted,
+            )
         }
 
-        // ====================================================
-        // 1. Unified Shield Command Hub
-        // ====================================================
         AnchorWell(modifier = Modifier.fillMaxWidth()) {
-                // Top Row: Status badge & primary toggles
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isShieldActive) tokens.sage.copy(alpha = 0.25f) else tokens.ink.copy(alpha = 0.08f),
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isShieldActive) tokens.sage.copy(alpha = 0.25f) else tokens.ink.copy(alpha = 0.08f),
-                                    ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = if (isShieldActive) tokens.sage else tokens.ink.copy(alpha = 0.6f),
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            val titleText =
-                                when {
-                                    activeClass != null -> "Lecture shield active — ${activeClass?.courseCode} (${activeClass?.formatTimeRange()})"
-                                    isFocusActive -> "Study mode active — guard engaged"
-                                    count247 > 0 -> "24/7 continuous protection active (${pluralRules(count247)})"
-                                    standingShieldEnabled -> "Continuous shield active — standing guard"
-                                    countQuota > 0 -> "Quota shield active — ($countQuota metered)"
-                                    else -> "Shield standby — ready for focus"
-                                }
-                            val descText =
-                                when {
-                                    activeClass != null -> "In ${activeClass?.courseName}. Leisure apps, games & dev tools locked."
-                                    isFocusActive ->
-                                        "Blocking $countStudy study-time and $count247 continuous ${if (count247 == 1) "rule" else "rules"} during this session."
-                                    count247 > 0 ->
-                                        "$count247 apps/sites blocked 24/7. $countStudy study ${if (countStudy == 1) "rule" else "rules"} active during focus."
-                                    standingShieldEnabled -> "24/7 background guard enabled. Blocks distractions without active timer."
-                                    countQuota > 0 -> "$countQuota apps have daily time allowances. Locked once time expires."
-                                    else -> "Turn on Continuous Guard or start a focus session to engage protection."
-                                }
-                            Text(
-                                text = titleText,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isShieldActive) tokens.sage else tokens.ink,
-                            )
-                            Text(
-                                text = descText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = tokens.ink.copy(alpha = 0.7f),
-                            )
-                        }
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = if (isShieldActive) tokens.sage else tokens.ink.copy(alpha = 0.6f),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    val title = when {
+                        activeClass != null -> "Class protection is on"
+                        isFocusActive -> "Focus protection is on"
+                        isStrictDailyLockdownActive -> "Lockdown is on"
+                        count247 > 0 -> "${pluralRules(count247)} active around the clock"
+                        standingShieldEnabled -> "Background guard is on"
+                        countQuota > 0 -> "Daily limits are on"
+                        else -> "Ready to block during focus"
                     }
+                    val description = when {
+                        activeClass != null ->
+                            "${activeClass?.courseCode} (${activeClass?.formatTimeRange()}). Leisure apps and sites are blocked."
+                        isFocusActive ->
+                            "${pluralRules(countStudy)} for focus and ${pluralRules(count247)} for all day apply now."
+                        isStrictDailyLockdownActive -> "Protection settings are locked until 4 AM."
+                        count247 > 0 -> "During focus, ${pluralRules(countStudy)} also apply."
+                        standingShieldEnabled -> "Blocks distractions outside focus sessions."
+                        countQuota > 0 -> "Blocks apps and sites when their daily time runs out."
+                        else -> "Start a focus session or turn on Background guard."
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isShieldActive) tokens.sage else tokens.ink,
+                    )
+                    Text(description, style = MaterialTheme.typography.bodySmall, color = tokens.muted)
+                }
+            }
 
-                    Spacer(modifier = Modifier.width(16.dp))
+            Spacer(Modifier.height(12.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(AnchorSpacing.radiusPill))
+                        .background(if (standingShieldEnabled) tokens.sageSoft else tokens.paper3)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Background guard",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (standingShieldEnabled) tokens.sage else tokens.muted,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = standingShieldEnabled,
+                        onCheckedChange = attemptToggleStandingShield,
+                        modifier = Modifier.semantics { contentDescription = "Background guard" },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = tokens.sage,
+                            checkedTrackColor = tokens.sage,
+                            uncheckedThumbColor = tokens.ink.copy(alpha = 0.5f),
+                            uncheckedTrackColor = tokens.ink.copy(alpha = 0.1f),
+                        ),
+                    )
+                }
 
-                    // Controls cluster: Continuous Shield + Strict Daily Lockdown
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                if (!isStrictDailyLockdownActive) {
+                    OutlinedButton(
+                        onClick = { showConfirmLockdownDialog = true },
+                        shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                        border = BorderStroke(1.dp, tokens.clayRose.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.clayRose),
                     ) {
-                        // 24/7 Guard Switch
+                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Lockdown to 4 AM", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    val remMillis = (strictLockdownUntil - System.currentTimeMillis()).coerceAtLeast(0L)
+                    val remHours = remMillis / 3600_000L
+                    val remMins = (remMillis % 3600_000L) / 60_000L
+                    Surface(
+                        shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                        color = tokens.beacon.copy(alpha = 0.15f),
+                        border = BorderStroke(1.dp, tokens.beacon),
+                    ) {
                         Row(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(AnchorSpacing.radiusPill))
-                                    .background(if (standingShieldEnabled) tokens.sageSoft else tokens.paper3)
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                                Text(
-                                    text = "24/7 Guard",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (standingShieldEnabled) tokens.sage else tokens.ink.copy(alpha = 0.7f),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Switch(
-                                    checked = standingShieldEnabled,
-                                    onCheckedChange = { checked -> attemptToggleStandingShield(checked) },
-                                    colors =
-                                        SwitchDefaults.colors(
-                                            checkedThumbColor = tokens.sage,
-                                            checkedTrackColor = tokens.sage,
-                                            uncheckedThumbColor = tokens.ink.copy(alpha = 0.5f),
-                                            uncheckedTrackColor = tokens.ink.copy(alpha = 0.1f),
-                                        ),
-                                )
-                        }
-
-                        // Strict Daily Lockdown Action
-                        if (!isStrictDailyLockdownActive) {
-                            OutlinedButton(
-                                onClick = { showConfirmLockdownDialog = true },
-                                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                                border = BorderStroke(1.dp, tokens.clayRose.copy(alpha = 0.7f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.clayRose),
-                            ) {
-                                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Lockdown to 4 AM", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        } else {
-                            val remMillis = (strictLockdownUntil - System.currentTimeMillis()).coerceAtLeast(0L)
-                            val remHours = remMillis / 3600_000L
-                            val remMins = (remMillis % 3600_000L) / 60_000L
-                            Surface(
-                                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                                color = tokens.beacon.copy(alpha = 0.15f),
-                                border = BorderStroke(1.dp, tokens.beacon),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Default.Lock, contentDescription = null, tint = tokens.beacon, modifier = Modifier.size(13.dp))
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "Locked (${remHours}h ${remMins}m left)",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = tokens.beacon,
-                                    )
-                                }
-                            }
+                            Icon(Icons.Default.Lock, contentDescription = null, tint = tokens.beacon, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Locked (${remHours}h ${remMins}m left)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.beacon,
+                            )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                if (isEarnedLeisureActive) {
+                    AnchorQuietButton(label = "End break pass", onClick = handleCancelLeisure)
+                }
+            }
+        }
 
+        AnchorWell(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AnchorSectionHeader("Add a rule")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = newTargetText,
+                    onValueChange = { newTargetText = it },
+                    label = { Text(if (selectedType == "APP") "App filename" else "Website domain") },
+                    placeholder = {
+                        Text(
+                            if (selectedType == "APP") "e.g. discord.exe" else "e.g. reddit.com",
+                            color = tokens.ink.copy(alpha = 0.4f),
+                            fontSize = 13.sp,
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = tokens.primary,
+                            unfocusedBorderColor = tokens.ink.copy(alpha = 0.2f),
+                            focusedTextColor = tokens.ink,
+                            unfocusedTextColor = tokens.ink,
+                        ),
+                    singleLine = true,
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                    color = tokens.ink.copy(alpha = 0.06f),
+                    border = BorderStroke(1.dp, tokens.ink.copy(alpha = 0.1f)),
+                ) {
+                    Row(modifier = Modifier.padding(3.dp)) {
+                        Button(
+                            onClick = { selectedType = "APP" },
+                            modifier = Modifier.semantics { selected = selectedType == "APP" },
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = if (selectedType == "APP") tokens.primary else Color.Transparent,
+                                    contentColor = if (selectedType == "APP") MaterialTheme.colorScheme.onPrimary else tokens.muted,
+                                ),
+                            shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text("App (.exe)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = { selectedType = "WEB" },
+                            modifier = Modifier.semantics { selected = selectedType == "WEB" },
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = if (selectedType == "WEB") tokens.primary else Color.Transparent,
+                                    contentColor = if (selectedType == "WEB") MaterialTheme.colorScheme.onPrimary else tokens.muted,
+                                ),
+                            shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text("Website", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "When to block",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.muted,
+                    fontWeight = FontWeight.SemiBold,
+                )
+
+                val modes = listOf(
+                    Triple("FOCUS_ONLY", "Focus sessions only", tokens.sage),
+                    Triple("ALWAYS_24_7", "Always", tokens.clayRose),
+                    Triple("LEISURE_QUOTA", "Daily limit (75 min)", tokens.primary),
+                )
+
+                for ((modeId, label, color) in modes) {
+                    val isSelected = selectedSchedule == modeId
+                    Surface(
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(AnchorSpacing.radiusPill))
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedSchedule = modeId },
+                                ),
+                        shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                        color = if (isSelected) color.copy(alpha = 0.2f) else tokens.ink.copy(alpha = 0.04f),
+                        border = BorderStroke(1.dp, if (isSelected) color else tokens.ink.copy(alpha = 0.08f)),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) color else tokens.ink.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+            HarborCtaButton(
+                onClick = {
+                    if (newTargetText.isNotBlank()) {
+                        val quotaMins = if (selectedSchedule == "LEISURE_QUOTA") 75 else -1
+                        scope.launch {
+                            db.insertBlockRule(
+                                target = newTargetText.trim(),
+                                ruleType = selectedType,
+                                scheduleMode = selectedSchedule,
+                                dailyAllowanceMinutes = quotaMins,
+                            )
+                            newTargetText = ""
+                        }
+                    }
+                },
+                enabled = newTargetText.isNotBlank(),
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add rule", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+
+        // ====================================================
+        // 3. Rules Explorer — chip filters + hairline rule rows
+        // ====================================================
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AnchorSectionHeader("Configured rules")
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    Triple(0, "All", blockRules.size),
+                    Triple(1, "Apps", appRules.size),
+                    Triple(2, "Websites", webRules.size),
+                ).forEach { (index, label, count) ->
+                    AnchorChip(
+                        label = "$label ($count)",
+                        selected = rulesFilterTab == index,
+                        onClick = { rulesFilterTab = index },
+                    )
+                }
+            }
+
+            val isHardLocked = isFocusActive || activeClass != null || isStrictDailyLockdownActive
+            val onUpdateAllowance: (DesktopBlockRule, Int, Boolean) -> Unit = { rule, newMinutes, lock24h ->
+                if (isHardLocked) {
+                    showLockReason = "Locked: Allowances cannot be loosened while Focus, Class, or Strict Lockdown is active."
+                } else {
+                    scope.launch { db.updateBlockRuleAllowance(rule.id, newMinutes, lock24h) }
+                }
+            }
+
+            when (rulesFilterTab) {
+                0 ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        BlockerRuleWell(
+                            sectionTitle = "Blocked applications",
+                            rules = appRules,
+                            quotaPeerRules = appRules,
+                            dailyUsages = dailyUsages,
+                            isHardLocked = isHardLocked,
+                            emptyTitle = "No apps blocked",
+                            emptyMessage = "No applications configured. Add games or chat apps above.",
+                            modifier = Modifier.weight(1f),
+                            onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
+                            onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
+                            onUpdateAllowance = onUpdateAllowance,
+                            onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
+                            onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
+                        )
+                        BlockerRuleWell(
+                            sectionTitle = "Blocked browser sites",
+                            rules = webRules,
+                            quotaPeerRules = webRules,
+                            dailyUsages = dailyUsages,
+                            isHardLocked = isHardLocked,
+                            emptyTitle = "No sites blocked",
+                            emptyMessage = "No websites configured. Add social media or streaming sites above.",
+                            modifier = Modifier.weight(1f),
+                            onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
+                            onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
+                            onUpdateAllowance = onUpdateAllowance,
+                            onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
+                            onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
+                        )
+                    }
+                1 ->
+                    BlockerRuleWell(
+                        sectionTitle = "Blocked applications",
+                        rules = appRules,
+                        quotaPeerRules = appRules,
+                        dailyUsages = dailyUsages,
+                        isHardLocked = isHardLocked,
+                        emptyTitle = "No apps blocked",
+                        emptyMessage = "No applications configured. Add games or chat apps above.",
+                        modifier = Modifier.fillMaxWidth(),
+                        onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
+                        onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
+                        onUpdateAllowance = onUpdateAllowance,
+                        onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
+                        onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
+                    )
+                2 ->
+                    BlockerRuleWell(
+                        sectionTitle = "Blocked browser sites",
+                        rules = webRules,
+                        quotaPeerRules = webRules,
+                        dailyUsages = dailyUsages,
+                        isHardLocked = isHardLocked,
+                        emptyTitle = "No sites blocked",
+                        emptyMessage = "No websites configured. Add social media or streaming sites above.",
+                        modifier = Modifier.fillMaxWidth(),
+                        onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
+                        onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
+                        onUpdateAllowance = onUpdateAllowance,
+                        onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
+                        onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
+                    )
+            }
+        }
+
+        DesktopDisclosure(
+            title = "Advanced blocker options",
+            subtitle = "Class schedules, earned break time, and task-aware browsing",
+        ) {
+            AnchorWell(modifier = Modifier.fillMaxWidth()) {
                 // Bottom Sub-bar: Timetable toggle + Foreground inspector
                 var showAddClassScheduleDialog by remember { mutableStateOf(false) }
                 val distinctCourseCodes = remember(classSchedules) { classSchedules.map { it.courseCode }.distinct() }
                 val syncedClassesSummary =
                     remember(distinctCourseCodes) {
                         if (distinctCourseCodes.isEmpty()) {
-                            "0 Classes Synced (Click to add class schedule)"
+                            "Class schedules"
                         } else {
                             "${distinctCourseCodes.size} ${if (distinctCourseCodes.size == 1) "Class" else "Classes"} Synced (${distinctCourseCodes.joinToString(", ")})"
                         }
@@ -756,670 +960,443 @@ fun DesktopBlockerScreen(
                         containerColor = tokens.surface,
                     )
                 }
-        }
-
-        // ====================================================
-        // 1.5. Scaled Time-Bank: Focus-to-Leisure Economy Card
-        // ====================================================
-        AnchorWell(modifier = Modifier.fillMaxWidth()) {
-                // Header Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            }
+            // ====================================================
+            // 1.5. Scaled Time-Bank: Focus-to-Leisure Economy Card
+            // ====================================================
+            AnchorWell(modifier = Modifier.fillMaxWidth()) {
+                    // Header Row
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Surface(
-                            modifier = Modifier.size(38.dp),
-                            shape = CircleShape,
-                            color = if (isEarnedLeisureActive) tokens.sage.copy(alpha = 0.2f) else tokens.paper2,
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = if (isEarnedLeisureActive) tokens.sage else tokens.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Leisure Time-Bank",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = tokens.ink,
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                                    color = tokens.ink.copy(alpha = 0.08f),
-                                ) {
-                                    Text(
-                                        text = "Anti-Idling Scaled Stack",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        color = tokens.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            Surface(
+                                modifier = Modifier.size(38.dp),
+                                shape = CircleShape,
+                                color = if (isEarnedLeisureActive) tokens.sage.copy(alpha = 0.2f) else tokens.paper2,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = if (isEarnedLeisureActive) tokens.sage else tokens.primary,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                            Text(
-                                text = "Study to earn 30m of 24/7 unblocked leisure. Requirement scales up per tier to discourage idling.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = tokens.ink.copy(alpha = 0.65f),
-                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "Earned break time",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = tokens.ink,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                                        color = tokens.ink.copy(alpha = 0.08f),
+                                    ) {
+                                        Text(
+                                            text = "Focus rewards",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            color = tokens.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Earn 30 minutes of break time for completing focus sessions. Each additional pass takes more focus time.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.ink.copy(alpha = 0.65f),
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(16.dp))
+
+                        // Action Button or Active Pass Indicator
+                        if (isEarnedLeisureActive) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                                    color = tokens.sage.copy(alpha = 0.25f),
+                                    border = BorderStroke(1.dp, tokens.sage),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.LockOpen,
+                                            contentDescription = null,
+                                            tint = tokens.sage,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        val remMin = remainingLeisureSeconds / 60
+                                        val remSec = remainingLeisureSeconds % 60
+                                        Text(
+                                            text = String.format("Unlocked: %02d:%02d", remMin, remSec),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = tokens.sage,
+                                        )
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = handleCancelLeisure,
+                                    shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                                    border = BorderStroke(1.dp, tokens.ink.copy(alpha = 0.3f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.ink),
+                                ) {
+                                    Text("Lock Up & Save", fontSize = 11.sp)
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = { handleActivateLeisure(30) },
+                                enabled = timeBankStatus.availableBankedMinutes >= 30 && activeClass == null,
+                                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = tokens.sage,
+                                    contentColor = tokens.beaconInk,
+                                    disabledContainerColor = tokens.ink.copy(alpha = 0.08f),
+                                    disabledContentColor = tokens.ink.copy(alpha = 0.35f),
+                                ),
+                            ) {
+                                Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (timeBankStatus.availableBankedMinutes >= 30) "Claim 30m Break (${timeBankStatus.availableBankedMinutes}m Banked)" else "Banked: ${timeBankStatus.availableBankedMinutes}m (Need 30m)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // Action Button or Active Pass Indicator
-                    if (isEarnedLeisureActive) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(
-                                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                                color = tokens.sage.copy(alpha = 0.25f),
-                                border = BorderStroke(1.dp, tokens.sage),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                    // Progress Bar towards Next Tier Block
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(AnchorSpacing.radiusChip))
+                            .background(tokens.ink.copy(alpha = 0.03f))
+                            .padding(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Next 30m Unlock Progress (Tier ${timeBankStatus.currentTier}):",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.ink.copy(alpha = 0.8f),
+                            )
+                            Text(
+                                text = "${timeBankStatus.minutesIntoCurrentTier} / ${timeBankStatus.minutesRequiredForNextTier}m studied (${(timeBankStatus.nextTierProgress * 100).toInt()}%)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.primary,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { timeBankStatus.nextTierProgress },
+                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                            color = tokens.primary,
+                            trackColor = tokens.ink.copy(alpha = 0.1f),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Tier Scaling Cards & Exchange Rate Selector
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Scaling curve chips
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val tiers = listOf(
+                                1 to "${baseStudyMinutes}m" to "30m",
+                                2 to "+${(baseStudyMinutes * 1.25).toInt()}m" to "30m",
+                                3 to "+${(baseStudyMinutes * 1.5).toInt()}m" to "30m",
+                                4 to "+${baseStudyMinutes * 2}m" to "30m",
+                            )
+                            for ((tierInfo, leisure) in tiers) {
+                                val (tNum, req) = tierInfo
+                                val isCompleted = timeBankStatus.currentTier > tNum
+                                val isCurrent = timeBankStatus.currentTier == tNum
+                                Surface(
+                                    shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                                    color = when {
+                                        isCompleted -> tokens.sage.copy(alpha = 0.2f)
+                                        isCurrent -> tokens.primary.copy(alpha = 0.2f)
+                                        else -> tokens.ink.copy(alpha = 0.04f)
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        when {
+                                            isCompleted -> tokens.sage.copy(alpha = 0.6f)
+                                            isCurrent -> tokens.primary
+                                            else -> tokens.ink.copy(alpha = 0.08f)
+                                        },
+                                    ),
                                 ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (isCompleted) {
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = tokens.sage, modifier = Modifier.size(11.dp))
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                        }
+                                        Text(
+                                            text = "T$tNum: $req -> $leisure",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            color = if (isCompleted) tokens.sage else if (isCurrent) tokens.primary else tokens.ink.copy(alpha = 0.5f),
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Base Ratio Selector
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Base Rate:",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = tokens.ink.copy(alpha = 0.5f),
+                            )
+                            listOf(45 to "45m", 60 to "60m", 75 to "75m").forEach { (mins, label) ->
+                                AnchorChip(
+                                    label = label,
+                                    selected = baseStudyMinutes == mins,
+                                    onClick = { handleSetBaseStudyRatio(mins) },
+                                )
+                            }
+                        }
+                    }
+            }
+
+            // ====================================================
+            // 1.6. AI Scope Sentinel & Distraction Tax Card
+            // ====================================================
+            AnchorWell(
+                modifier = Modifier.fillMaxWidth(),
+                tone = if (scopeSentinelEnabled) AnchorWellTone.Captain else AnchorWellTone.Neutral,
+            ) {
+                    // Header with Switch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(38.dp),
+                                shape = CircleShape,
+                                color = tokens.primary.copy(alpha = 0.15f),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.LockOpen,
+                                        imageVector = Icons.Default.Visibility,
+                                        contentDescription = null,
+                                        tint = tokens.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "Task-aware browsing",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = tokens.ink,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                                        color = if (scopeSentinelEnabled) tokens.sage.copy(alpha = 0.2f) else tokens.ink.copy(alpha = 0.08f),
+                                    ) {
+                                        Text(
+                                            text = if (scopeSentinelEnabled) "Active in Focus" else "Paused",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            color = if (scopeSentinelEnabled) tokens.sage else tokens.ink.copy(alpha = 0.5f),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "During focus, unrelated browsing can reduce your earned break time.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.ink.copy(alpha = 0.65f),
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(16.dp))
+
+                        Switch(
+                            checked = scopeSentinelEnabled,
+                            onCheckedChange = handleToggleScopeSentinel,
+                            colors =
+                                SwitchDefaults.colors(
+                                    checkedThumbColor = tokens.primary,
+                                    checkedTrackColor = tokens.sage,
+                                    uncheckedThumbColor = tokens.ink.copy(alpha = 0.5f),
+                                    uncheckedTrackColor = tokens.ink.copy(alpha = 0.1f),
+                                ),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Allowed vs Out-of-Scope Chips
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // Allowed Disciplines Box
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(AnchorSpacing.radiusChip),
+                            color = tokens.sageSoft,
+                            border = BorderStroke(1.dp, tokens.sage.copy(alpha = 0.3f)),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
                                         contentDescription = null,
                                         tint = tokens.sage,
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    val remMin = remainingLeisureSeconds / 60
-                                    val remSec = remainingLeisureSeconds % 60
                                     Text(
-                                        text = String.format("Unlocked: %02d:%02d", remMin, remSec),
+                                        text = "Related to your task",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = tokens.sage,
                                     )
                                 }
-                            }
-                            OutlinedButton(
-                                onClick = handleCancelLeisure,
-                                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                                border = BorderStroke(1.dp, tokens.ink.copy(alpha = 0.3f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.ink),
-                            ) {
-                                Text("Lock Up & Save", fontSize = 11.sp)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Current task topics and study workspaces. All academic subjects are supported.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp,
+                                    color = tokens.ink.copy(alpha = 0.85f),
+                                    lineHeight = 16.sp,
+                                )
                             }
                         }
-                    } else {
-                        Button(
-                            onClick = { handleActivateLeisure(30) },
-                            enabled = timeBankStatus.availableBankedMinutes >= 30 && activeClass == null,
-                            shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = tokens.sage,
-                                contentColor = tokens.beaconInk,
-                                disabledContainerColor = tokens.ink.copy(alpha = 0.08f),
-                                disabledContentColor = tokens.ink.copy(alpha = 0.35f),
-                            ),
+
+                        // Out-of-Scope Distractions Box
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(AnchorSpacing.radiusChip),
+                            color = tokens.clayRoseSoft,
+                            border = BorderStroke(1.dp, tokens.clayRose.copy(alpha = 0.3f)),
                         ) {
-                            Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = null,
+                                        tint = tokens.clayRose,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Unrelated to your task",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = tokens.clayRose,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Activities clearly unrelated to the current task, as classified by you or the local model. Ambiguous titles are allowed.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp,
+                                    color = tokens.ink.copy(alpha = 0.85f),
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Scope Status & Daily Tax Summary Bar
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(AnchorSpacing.radiusChip),
+                        color = tokens.ink.copy(alpha = 0.04f),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Each minute of unrelated browsing can use one minute of earned break time.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 11.sp,
+                                    color = tokens.ink.copy(alpha = 0.6f),
+                                )
+                            }
                             Text(
-                                text = if (timeBankStatus.availableBankedMinutes >= 30) "Claim 30m Break (${timeBankStatus.availableBankedMinutes}m Banked)" else "Banked: ${timeBankStatus.availableBankedMinutes}m (Need 30m)",
+                                text = "${scopeTaxMinutesToday} min used today",
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Progress Bar towards Next Tier Block
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(AnchorSpacing.radiusChip))
-                        .background(tokens.ink.copy(alpha = 0.03f))
-                        .padding(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Next 30m Unlock Progress (Tier ${timeBankStatus.currentTier}):",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = tokens.ink.copy(alpha = 0.8f),
-                        )
-                        Text(
-                            text = "${timeBankStatus.minutesIntoCurrentTier} / ${timeBankStatus.minutesRequiredForNextTier}m studied (${(timeBankStatus.nextTierProgress * 100).toInt()}%)",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = tokens.primary,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { timeBankStatus.nextTierProgress },
-                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                        color = tokens.primary,
-                        trackColor = tokens.ink.copy(alpha = 0.1f),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Tier Scaling Cards & Exchange Rate Selector
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // Scaling curve chips
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val tiers = listOf(
-                            1 to "${baseStudyMinutes}m" to "30m",
-                            2 to "+${(baseStudyMinutes * 1.25).toInt()}m" to "30m",
-                            3 to "+${(baseStudyMinutes * 1.5).toInt()}m" to "30m",
-                            4 to "+${baseStudyMinutes * 2}m" to "30m",
-                        )
-                        for ((tierInfo, leisure) in tiers) {
-                            val (tNum, req) = tierInfo
-                            val isCompleted = timeBankStatus.currentTier > tNum
-                            val isCurrent = timeBankStatus.currentTier == tNum
-                            Surface(
-                                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                                color = when {
-                                    isCompleted -> tokens.sage.copy(alpha = 0.2f)
-                                    isCurrent -> tokens.primary.copy(alpha = 0.2f)
-                                    else -> tokens.ink.copy(alpha = 0.04f)
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    when {
-                                        isCompleted -> tokens.sage.copy(alpha = 0.6f)
-                                        isCurrent -> tokens.primary
-                                        else -> tokens.ink.copy(alpha = 0.08f)
-                                    },
-                                ),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    if (isCompleted) {
-                                        Icon(Icons.Default.Check, contentDescription = null, tint = tokens.sage, modifier = Modifier.size(11.dp))
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                    }
-                                    Text(
-                                        text = "T$tNum: $req -> $leisure",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        color = if (isCompleted) tokens.sage else if (isCurrent) tokens.primary else tokens.ink.copy(alpha = 0.5f),
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Base Ratio Selector
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Base Rate:",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            color = tokens.ink.copy(alpha = 0.5f),
-                        )
-                        listOf(45 to "45m", 60 to "60m", 75 to "75m").forEach { (mins, label) ->
-                            AnchorChip(
-                                label = label,
-                                selected = baseStudyMinutes == mins,
-                                onClick = { handleSetBaseStudyRatio(mins) },
-                            )
-                        }
-                    }
-                }
-        }
-
-        // ====================================================
-        // 1.6. AI Scope Sentinel & Distraction Tax Card
-        // ====================================================
-        AnchorWell(
-            modifier = Modifier.fillMaxWidth(),
-            tone = if (scopeSentinelEnabled) AnchorWellTone.Captain else AnchorWellTone.Neutral,
-        ) {
-                // Header with Switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(38.dp),
-                            shape = CircleShape,
-                            color = tokens.primary.copy(alpha = 0.15f),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Visibility,
-                                    contentDescription = null,
-                                    tint = tokens.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "AI Scope Sentinel & Distraction Tax",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = tokens.ink,
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                                    color = if (scopeSentinelEnabled) tokens.sage.copy(alpha = 0.2f) else tokens.ink.copy(alpha = 0.08f),
-                                ) {
-                                    Text(
-                                        text = if (scopeSentinelEnabled) "Active in Focus" else "Paused",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        color = if (scopeSentinelEnabled) tokens.sage else tokens.ink.copy(alpha = 0.5f),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Lightweight background checker detects out-of-scope browsing during study. Drains 1m banked leisure per minute.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = tokens.ink.copy(alpha = 0.65f),
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    Switch(
-                        checked = scopeSentinelEnabled,
-                        onCheckedChange = handleToggleScopeSentinel,
-                        colors =
-                            SwitchDefaults.colors(
-                                checkedThumbColor = tokens.primary,
-                                checkedTrackColor = tokens.sage,
-                                uncheckedThumbColor = tokens.ink.copy(alpha = 0.5f),
-                                uncheckedTrackColor = tokens.ink.copy(alpha = 0.1f),
-                            ),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Allowed vs Out-of-Scope Chips
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    // Allowed Disciplines Box
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(AnchorSpacing.radiusChip),
-                        color = tokens.sageSoft,
-                        border = BorderStroke(1.dp, tokens.sage.copy(alpha = 0.3f)),
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = tokens.sage,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "In-Scope Disciplines (Protected)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = tokens.sage,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Current task topics and study workspaces. All academic subjects are supported.",
-                                style = MaterialTheme.typography.bodySmall,
+                                color = if (scopeTaxMinutesToday > 0) tokens.clayRose else tokens.primary,
                                 fontSize = 11.sp,
-                                color = tokens.ink.copy(alpha = 0.85f),
-                                lineHeight = 16.sp,
                             )
                         }
                     }
+            }
 
-                    // Out-of-Scope Distractions Box
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(AnchorSpacing.radiusChip),
-                        color = tokens.clayRoseSoft,
-                        border = BorderStroke(1.dp, tokens.clayRose.copy(alpha = 0.3f)),
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = null,
-                                    tint = tokens.clayRose,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Out-of-Scope Triggers (-1m/min Tax)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = tokens.clayRose,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Activities clearly unrelated to the current task, as classified by you or the local model. Ambiguous titles are allowed.",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontSize = 11.sp,
-                                color = tokens.ink.copy(alpha = 0.85f),
-                                lineHeight = 16.sp,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Scope Status & Daily Tax Summary Bar
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(AnchorSpacing.radiusChip),
-                    color = tokens.ink.copy(alpha = 0.04f),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Tax Rate: -1 min banked leisure per sustained minute out of scope",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 11.sp,
-                                color = tokens.ink.copy(alpha = 0.6f),
-                            )
-                        }
-                        Text(
-                            text = "Taxed Today: ${scopeTaxMinutesToday}m deducted",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (scopeTaxMinutesToday > 0) tokens.clayRose else tokens.primary,
-                            fontSize = 11.sp,
-                        )
-                    }
-                }
-        }
-
-        // ====================================================
-        // 2. Add Rule Composer
-        // ====================================================
-        AnchorWell(modifier = Modifier.fillMaxWidth()) {
-                // Row 1: Target Input + Type Toggle + Add Button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = newTargetText,
-                        onValueChange = { newTargetText = it },
-                        placeholder = {
-                            Text(
-                                if (selectedType == "APP") "Enter application process (e.g. discord.exe, steam.exe, game.exe)..." else "Enter domain to block (e.g. reddit.com, youtube.com, twitch.tv)...",
-                                color = tokens.ink.copy(alpha = 0.4f),
-                                fontSize = 13.sp,
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = tokens.primary,
-                                unfocusedBorderColor = tokens.ink.copy(alpha = 0.2f),
-                                focusedTextColor = tokens.ink,
-                                unfocusedTextColor = tokens.ink,
-                            ),
-                        singleLine = true,
-                    )
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    // Type Selector Segmented Pill
-                    Surface(
-                        shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                        color = tokens.ink.copy(alpha = 0.06f),
-                        border = BorderStroke(1.dp, tokens.ink.copy(alpha = 0.1f)),
-                    ) {
-                        Row(modifier = Modifier.padding(3.dp)) {
-                            Button(
-                                onClick = { selectedType = "APP" },
-                                colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = if (selectedType == "APP") tokens.primary else Color.Transparent,
-                                        contentColor = if (selectedType == "APP") tokens.beaconInk else tokens.ink.copy(alpha = 0.7f),
-                                    ),
-                                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            ) {
-                                Text("App (.exe)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            }
-                            Button(
-                                onClick = { selectedType = "WEB" },
-                                colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = if (selectedType == "WEB") tokens.primary else Color.Transparent,
-                                        contentColor = if (selectedType == "WEB") tokens.beaconInk else tokens.ink.copy(alpha = 0.7f),
-                                    ),
-                                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            ) {
-                                Text("Website", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    HarborCtaButton(
-                        onClick = {
-                            if (newTargetText.isNotBlank()) {
-                                val quotaMins = if (selectedSchedule == "LEISURE_QUOTA") 75 else -1
-                                scope.launch {
-                                    db.insertBlockRule(
-                                        target = newTargetText.trim(),
-                                        ruleType = selectedType,
-                                        scheduleMode = selectedSchedule,
-                                        dailyAllowanceMinutes = quotaMins,
-                                    )
-                                    newTargetText = ""
-                                }
-                            }
-                        },
-                        enabled = newTargetText.isNotBlank(),
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add Rule", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Row 2: Protection Mode Selector
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "Protection Schedule:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.ink.copy(alpha = 0.5f),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-
-                    val modes = listOf(
-                        Triple("FOCUS_ONLY", "Focus sessions only", tokens.sage),
-                        Triple("ALWAYS_24_7", "24/7 continuous block", tokens.clayRose),
-                        Triple("LEISURE_QUOTA", "Daily quota (75m allowance)", tokens.primary),
-                    )
-
-                    for ((modeId, label, color) in modes) {
-                        val isSelected = selectedSchedule == modeId
-                        Surface(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(AnchorSpacing.radiusPill))
-                                    .clickable { selectedSchedule = modeId },
-                            shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                            color = if (isSelected) color.copy(alpha = 0.2f) else tokens.ink.copy(alpha = 0.04f),
-                            border = BorderStroke(1.dp, if (isSelected) color else tokens.ink.copy(alpha = 0.08f)),
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) color else tokens.ink.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-        }
-
-        // ====================================================
-        // 3. Rules Explorer — chip filters + hairline rule rows
-        // ====================================================
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            AnchorSectionHeader("Configured rules")
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            OutlinedButton(
+                onClick = onTestRescueShield,
+                shape = RoundedCornerShape(AnchorSpacing.radiusPill),
+                border = BorderStroke(1.dp, tokens.primary),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.primary),
             ) {
-                listOf(
-                    Triple(0, "All", blockRules.size),
-                    Triple(1, "Apps", appRules.size),
-                    Triple(2, "Websites", webRules.size),
-                ).forEach { (index, label, count) ->
-                    AnchorChip(
-                        label = "$label ($count)",
-                        selected = rulesFilterTab == index,
-                        onClick = { rulesFilterTab = index },
-                    )
-                }
-            }
-
-            val isHardLocked = isFocusActive || activeClass != null || isStrictDailyLockdownActive
-            val onUpdateAllowance: (DesktopBlockRule, Int, Boolean) -> Unit = { rule, newMinutes, lock24h ->
-                if (isHardLocked) {
-                    showLockReason = "Locked: Allowances cannot be loosened while Focus, Class, or Strict Lockdown is active."
-                } else {
-                    scope.launch { db.updateBlockRuleAllowance(rule.id, newMinutes, lock24h) }
-                }
-            }
-
-            when (rulesFilterTab) {
-                0 ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        BlockerRuleWell(
-                            sectionTitle = "Blocked applications",
-                            rules = appRules,
-                            quotaPeerRules = appRules,
-                            dailyUsages = dailyUsages,
-                            isHardLocked = isHardLocked,
-                            emptyTitle = "No apps blocked",
-                            emptyMessage = "No applications configured. Add games or chat apps above.",
-                            modifier = Modifier.weight(1f),
-                            onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
-                            onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
-                            onUpdateAllowance = onUpdateAllowance,
-                            onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
-                            onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
-                        )
-                        BlockerRuleWell(
-                            sectionTitle = "Blocked browser sites",
-                            rules = webRules,
-                            quotaPeerRules = webRules,
-                            dailyUsages = dailyUsages,
-                            isHardLocked = isHardLocked,
-                            emptyTitle = "No sites blocked",
-                            emptyMessage = "No websites configured. Add social media or streaming sites above.",
-                            modifier = Modifier.weight(1f),
-                            onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
-                            onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
-                            onUpdateAllowance = onUpdateAllowance,
-                            onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
-                            onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
-                        )
-                    }
-                1 ->
-                    BlockerRuleWell(
-                        sectionTitle = "Blocked applications",
-                        rules = appRules,
-                        quotaPeerRules = appRules,
-                        dailyUsages = dailyUsages,
-                        isHardLocked = isHardLocked,
-                        emptyTitle = "No apps blocked",
-                        emptyMessage = "No applications configured. Add games or chat apps above.",
-                        modifier = Modifier.fillMaxWidth(),
-                        onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
-                        onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
-                        onUpdateAllowance = onUpdateAllowance,
-                        onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
-                        onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
-                    )
-                2 ->
-                    BlockerRuleWell(
-                        sectionTitle = "Blocked browser sites",
-                        rules = webRules,
-                        quotaPeerRules = webRules,
-                        dailyUsages = dailyUsages,
-                        isHardLocked = isHardLocked,
-                        emptyTitle = "No sites blocked",
-                        emptyMessage = "No websites configured. Add social media or streaming sites above.",
-                        modifier = Modifier.fillMaxWidth(),
-                        onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
-                        onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
-                        onUpdateAllowance = onUpdateAllowance,
-                        onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
-                        onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
-                    )
+                Icon(
+                    imageVector = Icons.Default.Visibility,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Preview block screen", fontWeight = FontWeight.SemiBold)
             }
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
 
         // Anti-Bypass 30-Second Intentional Cooling-Off Dialog
         val currentCoolingAction = pendingCoolingOffAction

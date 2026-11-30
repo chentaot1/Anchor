@@ -4,26 +4,21 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,35 +29,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.anchor.adhd.ai.LlamaBridge
-import com.anchor.adhd.ai.ModelCatalog
-import com.anchor.adhd.ai.ModelDownloadManager
 import com.anchor.adhd.data.AnchorContainer
 import com.anchor.adhd.data.prefs.UserPreferences
-import com.anchor.adhd.domain.AppearanceMode
-import com.anchor.adhd.ui.components.AnchorChip
+import com.anchor.adhd.ui.components.HarborCtaButton
 import com.anchor.adhd.ui.copy.AppCopy
 import kotlinx.coroutines.launch
 
-/** A persisted choice; composing this screen never starts a network request. */
 @Composable
-fun ModelOnboarding(
-    container: AnchorContainer,
-    appearanceMode: AppearanceMode,
-    content: @Composable () -> Unit,
-) {
+fun ModelOnboarding(container: AnchorContainer, content: @Composable () -> Unit) {
     val complete by container.preferences.modelOnboardingComplete.collectAsState(initial = null)
-    val progress by container.modelDownloadManager.progress.collectAsState(
-        initial = ModelDownloadManager.Progress(0, 0, false)
-    )
-    val scope = rememberCoroutineScope()
-    var finishing by remember { mutableStateOf(false) }
-    val entry = ModelCatalog.entries.first()
     when (complete) {
         null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         true -> content()
@@ -71,6 +48,8 @@ fun ModelOnboarding(
                 initial = UserPreferences.DEFAULT_SYLLABUS_ENABLED,
             )
             var syllabusChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+            var finishing by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
             val continueToApp: () -> Unit = {
                 if (!finishing) {
                     finishing = true
@@ -80,125 +59,63 @@ fun ModelOnboarding(
                     }
                 }
             }
-            BackHandler(enabled = !finishing, onBack = continueToApp)
+            BackHandler(onBack = continueToApp)
             ModelOnboardingScreen(
-                sizeLabel = entry.sizeLabel(),
-                progress = progress,
-                installed = container.modelDownloadManager.isDownloaded(entry),
-                runtimeAvailable = LlamaBridge.isNativeAvailable,
-                enoughSpace = container.modelDownloadManager.freeDiskBytes() >=
-                    container.modelDownloadManager.requiredFreeBytes(entry),
-                appearanceMode = appearanceMode,
-                onAppearanceModeChange = { mode ->
-                    scope.launch { container.preferences.setAppearanceMode(mode) }
-                },
                 syllabusEnabled = syllabusChoice ?: syllabusEnabled,
                 onSyllabusEnabledChange = { syllabusChoice = it },
                 finishing = finishing,
-                onDownload = { container.modelDownloadManager.startDownload(entry) },
-                onPause = { container.modelDownloadManager.pauseDownload() },
                 onContinue = continueToApp,
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModelOnboardingScreen(
-    sizeLabel: String,
-    progress: ModelDownloadManager.Progress,
-    installed: Boolean,
-    runtimeAvailable: Boolean,
-    enoughSpace: Boolean,
-    appearanceMode: AppearanceMode,
-    onAppearanceModeChange: (AppearanceMode) -> Unit,
     syllabusEnabled: Boolean,
     onSyllabusEnabledChange: (Boolean) -> Unit,
     finishing: Boolean = false,
-    onDownload: () -> Unit,
-    onPause: () -> Unit,
     onContinue: () -> Unit,
 ) {
     Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Text("Welcome to Anchor", style = MaterialTheme.typography.headlineMedium)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Appearance", style = MaterialTheme.typography.titleLarge)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppearanceMode.entries.forEach { mode ->
-                        AnchorChip(
-                            label = mode.label,
-                            selected = appearanceMode == mode,
+        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Welcome to Anchor", style = MaterialTheme.typography.headlineMedium)
+                    Text("Pick one thing to do next, then start a focus session.", style = MaterialTheme.typography.bodyLarge)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(
+                            value = syllabusEnabled,
                             enabled = !finishing,
-                            onClick = { onAppearanceModeChange(mode) },
+                            role = Role.Switch,
+                            onValueChange = onSyllabusEnabledChange,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(AppCopy.STUDENT_MODE, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            AppCopy.STUDENT_MODE_DESCRIPTION,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Switch(checked = syllabusEnabled, onCheckedChange = null, enabled = !finishing)
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(
-                        value = syllabusEnabled,
-                        enabled = !finishing,
-                        role = Role.Switch,
-                        onValueChange = onSyllabusEnabledChange,
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(AppCopy.STUDENT_MODE, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        AppCopy.STUDENT_MODE_DESCRIPTION,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                HarborCtaButton(
+                    onClick = onContinue,
+                    enabled = !finishing,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(if (finishing) "Opening Anchor…" else "Get started")
                 }
-                Switch(checked = syllabusEnabled, onCheckedChange = null, enabled = !finishing)
-            }
-            Text("Captain", style = MaterialTheme.typography.titleLarge)
-            Text("Brain Dump and Triage are built in. The optional download adds tailored breakdowns and offline chat. You can also download it later in Settings → AI.")
-            Text("The download is $sizeLabel. Allow an extra 500 MB of free space. Your tasks and conversations stay on your device.")
-            if (!runtimeAvailable) Text("Captain chat is unavailable on this device. You can still use Anchor's planning and focus tools.")
-            if (!enoughSpace && !installed && !progress.active) Text("Free up storage to download Captain or skip for now.", color = MaterialTheme.colorScheme.error)
-            if (progress.active) {
-                LinearProgressIndicator(
-                    progress = { if (progress.totalBytes > 0) (progress.bytesRead.toFloat() / progress.totalBytes).coerceIn(0f, 1f) else 0f },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text("Downloading Captain… ${progress.bytesRead / 1_000_000} MB", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                TextButton(onClick = onPause, enabled = !finishing) { Text("Pause download") }
-            }
-            progress.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            OutlinedButton(
-                onClick = onDownload,
-                enabled = !finishing && !installed && !progress.active && runtimeAvailable && enoughSpace,
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp),
-            ) {
-                Text(when {
-                    installed -> "Download complete"
-                    progress.active -> "Downloading…"
-                    progress.error != null -> "Retry download ($sizeLabel)"
-                    else -> "Download Captain ($sizeLabel)"
-                })
-            }
-            OutlinedButton(
-                onClick = onContinue,
-                enabled = !finishing,
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp),
-            ) {
-                Text(when { installed -> "Continue"; progress.active -> "Continue while downloading"; else -> "Skip for now" })
             }
         }
     }

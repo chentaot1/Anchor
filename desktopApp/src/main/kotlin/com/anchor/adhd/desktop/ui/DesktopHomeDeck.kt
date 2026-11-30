@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -34,6 +33,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -54,7 +57,6 @@ import com.anchor.adhd.ui.components.AnchorQuietButton
 import com.anchor.adhd.ui.components.AnchorSectionHeader
 import com.anchor.adhd.ui.components.AnchorWeeklyTide
 import com.anchor.adhd.ui.components.AnchorWell
-import com.anchor.adhd.ui.components.AnchorWellTone
 import com.anchor.adhd.ui.components.HarborEmptyState
 import com.anchor.adhd.ui.components.WeeklyTideDay
 import com.anchor.adhd.ui.theme.AnchorSpacing
@@ -89,7 +91,7 @@ internal fun formatHomeSummary(
     }
 }
 
-/** Home actions, quick start, weekly tide, quick capture, upcoming tasks, and optional break links. */
+/** Home, quick capture, commands, today’s plan, and focus progress. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun DesktopHomeDeck(
@@ -140,35 +142,22 @@ internal fun DesktopHomeDeck(
             else -> null
         }
 
+    var showCommands by rememberSaveable { mutableStateOf(false) }
+
     DesktopHomeLayout(
         modifier = modifier,
         header = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = greetingForHour(hourOfDay),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = tokens.ink,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = formatHomeSummary(todaySessionCount, todayFocusMinutes, effectiveStreak),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                        color = tokens.muted,
-                    )
-                }
-
-                DesktopSmartOmniBar(
-                    routingSession = routingSession,
-                    canRunAction = canRunRouterAction,
-                    onStartFocusWithTask = onStartFocusWithTask,
-                    onSaveTasksToInbox = onSaveTasksToInbox,
-                    onApplyBlockerRule = onApplyBlockerRule,
-                    onResetData = onResetData,
-                    onNavigateToSyllabus = onNavigateToSyllabus,
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = greetingForHour(hourOfDay),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = tokens.ink,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = formatHomeSummary(todaySessionCount, todayFocusMinutes, effectiveStreak),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = tokens.muted,
                 )
             }
         },
@@ -186,6 +175,108 @@ internal fun DesktopHomeDeck(
                     onOpenDurationPicker = onOpenDurationPicker,
                     onBreakDownWithCaptain = captainAction,
                 )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (showCommands) "Commands" else "Quick capture",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = tokens.ink,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        AnchorQuietButton(
+                            label = if (showCommands) "Back to capture" else "Open commands",
+                            onClick = { showCommands = !showCommands },
+                            outlined = false,
+                            tint = tokens.primary,
+                        )
+                    }
+                    if (showCommands) {
+                        DesktopSmartOmniBar(
+                            routingSession = routingSession,
+                            canRunAction = canRunRouterAction,
+                            onStartFocusWithTask = onStartFocusWithTask,
+                            onSaveTasksToInbox = onSaveTasksToInbox,
+                            onApplyBlockerRule = onApplyBlockerRule,
+                            onResetData = onResetData,
+                            onNavigateToSyllabus = onNavigateToSyllabus,
+                        )
+                    } else {
+                        AnchorWell(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = thoughtCaptureState.draft,
+                                    onValueChange = onThoughtDraftChange,
+                                    readOnly = thoughtCaptureState.isSaving,
+                                    placeholder = {
+                                        Text(
+                                            text = "Add a task…",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = tokens.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    colors =
+                                        OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = tokens.primary,
+                                            unfocusedBorderColor = tokens.fieldEdge,
+                                            focusedTextColor = tokens.ink,
+                                            unfocusedTextColor = tokens.ink,
+                                            focusedContainerColor = tokens.surface,
+                                            unfocusedContainerColor = tokens.surface,
+                                            cursorColor = tokens.primary,
+                                        ),
+                                    shape = RoundedCornerShape(AnchorSpacing.radiusChip),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { onCaptureThought() }),
+                                )
+
+                                AnchorQuietButton(
+                                    label = if (thoughtCaptureState.isSaving) "Saving…" else "Add task",
+                                    onClick = onCaptureThought,
+                                    outlined = true,
+                                    tint = tokens.ink,
+                                    enabled = !thoughtCaptureState.isSaving && thoughtCaptureState.draft.isNotBlank(),
+                                    leadingIcon = {
+                                        if (thoughtCaptureState.isSaving) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                                color = tokens.primary,
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Default.Add,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+
+                            thoughtCaptureState.feedback?.let { feedback ->
+                                Text(
+                                    text = feedback,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (thoughtCaptureState.isError) tokens.clayRose else tokens.sage,
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // 2. Quick start duration presets (Level 2 tonal well)
                 AnchorWell(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -300,157 +391,13 @@ internal fun DesktopHomeDeck(
                     deflectedCount = deflectedCount,
                 )
 
-                // 2. Quick capture well
-                AnchorWell(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AnchorSectionHeader(
-                        title = "Quick capture",
-                        trailingLabel = "Saves to inbox",
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = thoughtCaptureState.draft,
-                            onValueChange = onThoughtDraftChange,
-                            readOnly = thoughtCaptureState.isSaving,
-                            placeholder = {
-                                Text(
-                                    text = "Capture a thought…",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = tokens.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            colors =
-                                OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = tokens.primary,
-                                    unfocusedBorderColor = tokens.fieldEdge,
-                                    focusedTextColor = tokens.ink,
-                                    unfocusedTextColor = tokens.ink,
-                                    focusedContainerColor = tokens.surface,
-                                    unfocusedContainerColor = tokens.surface,
-                                    cursorColor = tokens.primary,
-                                ),
-                            shape = RoundedCornerShape(AnchorSpacing.radiusChip),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { onCaptureThought() }),
-                        )
-
-                        AnchorQuietButton(
-                            label = if (thoughtCaptureState.isSaving) "Saving…" else "Capture",
-                            onClick = onCaptureThought,
-                            outlined = true,
-                            tint = tokens.ink,
-                            enabled = !thoughtCaptureState.isSaving && thoughtCaptureState.draft.isNotBlank(),
-                            leadingIcon = {
-                                if (thoughtCaptureState.isSaving) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(14.dp),
-                                        strokeWidth = 2.dp,
-                                        color = tokens.primary,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            },
-                        )
-                    }
-
-                    thoughtCaptureState.feedback?.let { feedback ->
-                        Text(
-                            text = feedback,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (thoughtCaptureState.isError) tokens.clayRose else tokens.sage,
-                        )
-                    }
-                }
-
-                // 3. Harbor Captain contextual note (starboard teal well)
-                HarborCaptainNoteWell(
-                    currentTask = currentTask,
-                    isFocusActive = isFocusActive,
-                    hasOpenTasks = tasks.any { !it.isCompleted },
-                    onAction = captainAction,
-                )
-
-                // 4. Optional Brain Breaks (Fun Links)
+                // Optional break links
                 if (funLinks.isNotEmpty()) {
                     DesktopFunLinks(links = funLinks)
                 }
             }
         },
     )
-}
-
-@Composable
-private fun HarborCaptainNoteWell(
-    currentTask: DesktopTask?,
-    isFocusActive: Boolean,
-    hasOpenTasks: Boolean,
-    onAction: (() -> Unit)?,
-) {
-    val tokens = LocalAnchorTokens.current
-    val captainLabelColor = if (tokens.isDark) tokens.captain else tokens.captainInk
-    val message =
-        when {
-            isFocusActive ->
-                "Focus is underway. Drop stray thoughts in Quick capture so you can stay with one step."
-            currentTask != null ->
-                "Stuck starting \"${currentTask.title}\"? Break it into one concrete physical first step with Harbor Captain."
-            !hasOpenTasks ->
-                "Your deck is clear. Paste a messy brain dump into Harbor Captain to shape a calm plan."
-            else ->
-                "Not sure where to start? Ask Harbor Captain to sort today's tasks by effort."
-        }
-    val actionLabel = if (currentTask != null) "Open in Captain" else "Open Captain"
-
-    AnchorWell(
-        tone = AnchorWellTone.Captain,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.AutoAwesome,
-                contentDescription = null,
-                tint = tokens.captain,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = "Harbor Captain",
-                style = MaterialTheme.typography.titleSmall,
-                color = captainLabelColor,
-                maxLines = 1,
-            )
-        }
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = tokens.ink2,
-        )
-        if (onAction != null) {
-            Spacer(modifier = Modifier.height(2.dp))
-            AnchorQuietButton(
-                label = actionLabel,
-                onClick = onAction,
-                outlined = true,
-                tint = captainLabelColor,
-            )
-        }
-    }
 }
 
 /** Scroll the entire deck, including expanded router results, without nested scroll regions. */

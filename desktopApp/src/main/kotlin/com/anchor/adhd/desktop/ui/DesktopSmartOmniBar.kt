@@ -181,9 +181,9 @@ internal fun DesktopSmartOmniBar(
                             Text(
                                 text =
                                     if (shortPlaceholder) {
-                                        "Ask Captain or capture a task…"
+                                        "Try a timer, syllabus, or blocker command…"
                                     } else {
-                                        "Ask Captain or capture a task — e.g. \"25m timer\", \"syllabus\", \"block discord\"…"
+                                        "Try a command such as \"25m timer\", \"syllabus\", \"block discord\"…"
                                     },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = tokens.muted,
@@ -271,7 +271,7 @@ internal fun DesktopSmartOmniBar(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isProcessing && rawInput.isBlank()) "Thinking…" else "Route",
+                            text = if (isProcessing && rawInput.isBlank()) "Thinking…" else "Run command",
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }

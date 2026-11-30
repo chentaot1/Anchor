@@ -101,6 +101,7 @@ import com.anchor.adhd.ui.components.HarborEmptyState
 import com.anchor.adhd.ui.theme.AnchorSpacing
 import com.anchor.adhd.ui.theme.LocalAnchorTokens
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 data class DesktopChatMessage(
@@ -188,6 +189,7 @@ fun DesktopAiScreen(
     // Triage Tab State
     val triagedTasks = remember { mutableStateListOf<String>() }
     var isTriaging by remember { mutableStateOf(false) }
+    var triageMessage by remember { mutableStateOf<String?>(null) }
 
     // Replan Tab State
     val recommendedTasks = remember { mutableStateListOf<String>() }
@@ -292,7 +294,7 @@ fun DesktopAiScreen(
                                     modifier = Modifier.size(13.dp),
                                 )
                                 Text(
-                                    text = if (isModelReady) "Offline AI" else "Heuristic ready",
+                                    text = if (isModelReady) "Captain · offline" else "TinyBERT · built in",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isModelReady) captainTextColor else tokens.muted,
@@ -347,7 +349,7 @@ fun DesktopAiScreen(
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(
-                                        text = if (isModelReady) "Captain · offline" else "Heuristic ready",
+                                        text = if (isModelReady) "Captain · offline" else "TinyBERT · built in",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isModelReady) captainTextColor else tokens.muted,
@@ -458,18 +460,18 @@ fun DesktopAiScreen(
                                 val trimmed = brainDumpInput.trim()
                                 if (trimmed.isNotBlank()) {
                                     brainDumpSavedMessage = null
-                                    val instant = DesktopAiEngine.parseBrainDump(trimmed)
                                     extractedTasks.clear()
-                                    extractedTasks.addAll(instant)
-
-                                    if (isModelReady || DesktopAiEngine.isModelReady()) {
-                                        isDumping = true
-                                        scope.launch {
+                                    isDumping = true
+                                    scope.launch {
+                                        try {
                                             val parsed = DesktopAiEngine.parseBrainDumpAsync(trimmed)
-                                            if (parsed.isNotEmpty()) {
-                                                extractedTasks.clear()
-                                                extractedTasks.addAll(parsed)
-                                            }
+                                            extractedTasks.addAll(parsed)
+                                            if (parsed.isEmpty()) brainDumpSavedMessage = "No tasks found."
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            brainDumpSavedMessage = "Couldn't extract tasks. Your text is still here."
+                                        } finally {
                                             isDumping = false
                                         }
                                     }
@@ -493,15 +495,23 @@ fun DesktopAiScreen(
                             activeTasks = tasks.filter { !it.isCompleted }.map { it.title },
                             triagedTasks = triagedTasks,
                             isLoading = isTriaging,
+                            message = triageMessage,
                             onRunTriage = {
                                 val list = tasks.filter { !it.isCompleted }.map { it.title }
                                 if (list.isNotEmpty()) {
+                                    triageMessage = null
+                                    triagedTasks.clear()
                                     isTriaging = true
                                     scope.launch {
-                                        val result = DesktopAiEngine.triageTasksAsync(list)
-                                        triagedTasks.clear()
-                                        triagedTasks.addAll(result)
-                                        isTriaging = false
+                                        try {
+                                            triagedTasks.addAll(DesktopAiEngine.triageTasksAsync(list))
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            triageMessage = "Couldn't prioritize tasks. Try again."
+                                        } finally {
+                                            isTriaging = false
+                                        }
                                     }
                                 }
                             },
@@ -1043,6 +1053,7 @@ private fun TriageToolCanvas(
     activeTasks: List<String>,
     triagedTasks: List<String>,
     isLoading: Boolean,
+    message: String?,
     onRunTriage: () -> Unit,
     onStartFocus: (String) -> Unit,
 ) {
@@ -1055,6 +1066,9 @@ private fun TriageToolCanvas(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        message?.let {
+            Text(it, color = tokens.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

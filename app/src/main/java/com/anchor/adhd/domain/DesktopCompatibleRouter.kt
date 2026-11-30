@@ -39,12 +39,10 @@ sealed class SmartRouteResult {
         override val detail: String = "Ready with 2-minute starter: \"$step1Starter\"",
     ) : SmartRouteResult()
 
-    data class BrainDump(
-        val tasks: List<String>,
-        val primaryTask: String,
-        override val headline: String = "📋 Brain Dump Triaged",
-        override val detail: String = "Extracted ${tasks.size} actionable items into your inbox.",
-    ) : SmartRouteResult()
+    data object BrainDump : SmartRouteResult() {
+        override val headline = "Brain dump"
+        override val detail = "Extract tasks with TinyBERT."
+    }
 
     data class QuickNote(
         val noteTitle: String,
@@ -395,16 +393,7 @@ object DesktopCompatibleRouter {
                 trimmed.contains(" and then ", ignoreCase = true) ||
                 Regex("""^\d+[\.\)]\s+""", RegexOption.MULTILINE).findAll(trimmed).count() >= 2
 
-        if (hasMultipleTasks) {
-            val parsed = AirlockHeuristic.parse(trimmed)
-            val allTasks = listOf(parsed.primaryTask) + parsed.secondaryTasks
-            return SmartRouteResult.BrainDump(
-                tasks = allTasks.filter { it.isNotBlank() },
-                primaryTask = parsed.primaryTask.ifBlank { "Deep Work" },
-                headline = "📋 Brain Dump Triaged",
-                detail = "Split into ${allTasks.size} discrete items. Top priority set as primary.",
-            )
-        }
+        if (hasMultipleTasks) return SmartRouteResult.BrainDump
 
         // 5. Actionable Task Breakdown (Project or complex task)
         // If it starts with action verbs or is a clear task title

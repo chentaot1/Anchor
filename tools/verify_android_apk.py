@@ -1,10 +1,13 @@
-"""Verify Android ships its ARM64 runtime without model weights."""
+"""Verify Android ships TinyBERT and a 16 KB-aligned ARM64 runtime."""
 import argparse
+import hashlib
 import json
 import struct
 from pathlib import Path
 import zipfile
 ROOT = Path(__file__).resolve().parents[1]
+TINYBERT_ASSET = "assets/anchor-tinybert-onnx.zip"
+TINYBERT_SHA256 = (ROOT / "tools/tinybert.sha256").read_text(encoding="ascii").strip()
 
 
 def verify_native_pages(data, name):
@@ -40,10 +43,14 @@ def verify_apk(path):
         # Incremental APK updates can leave deleted weights outside the ZIP directory.
         if path.stat().st_size > sum(info.compress_size for info in apk.infolist()) + 16 * 1024 * 1024:
             raise ValueError("APK contains excessive unused ZIP data; rebuild its packaging from scratch")
-        weights = [name for name in apk.namelist() if name.lower().endswith(".gguf")
-                   or name.lower().startswith("assets/models/")]
+        weights = [name for name in apk.namelist() if name.lower().startswith("assets/models/")
+                   or ".gguf" in name.lower()]
         if weights:
-            raise ValueError("APK must not contain model weights: " + ", ".join(weights))
+            raise ValueError("APK contains unexpected model files: " + ", ".join(weights))
+        if apk.namelist().count(TINYBERT_ASSET) != 1:
+            raise ValueError("APK must contain exactly one TinyBERT bundle")
+        if hashlib.sha256(apk.read(TINYBERT_ASSET)).hexdigest() != TINYBERT_SHA256:
+            raise ValueError("APK TinyBERT checksum mismatch")
         native = apk.getinfo("lib/arm64-v8a/libanchor_llama.so")
         if not native.file_size:
             raise ValueError("ARM64 inference runtime is empty")
@@ -51,7 +58,7 @@ def verify_apk(path):
             if name.startswith("lib/arm64-v8a/") and name.endswith(".so"):
                 verify_native_pages(apk.read(name), name)
         return {"apk": str(path.resolve()), "apk_bytes": path.stat().st_size,
-                "model_bundled": False, "native_page_size": 16384,
+                "tinybert_bundled": True, "native_page_size": 16384,
                 "arm64_runtime_bytes": native.file_size}
 
 

@@ -12,6 +12,7 @@ class DesktopAirlockSessionTest {
         val saved = mutableListOf<DesktopAirlockSave>()
         val session = DesktopAirlockSession(CoroutineScope(Dispatchers.Unconfined),
             quick = { _, _ -> listOf(" Open notebook ", "Write first line", "Open notebook") },
+            sequence = { listOf("Write essay", "Send email") },
             canRefine = { false }, save = { saved += it })
         session.open()
         session.edit("Write essay; Send email")
@@ -30,7 +31,7 @@ class DesktopAirlockSessionTest {
     @Test fun failedAcknowledgementRetainsPreviewAndReusesTheSameFrozenRequest() {
         val requests = mutableListOf<DesktopAirlockSave>()
         val session = DesktopAirlockSession(CoroutineScope(Dispatchers.Unconfined),
-            quick = { _, _ -> listOf("Read first page") }, canRefine = { false },
+            quick = { _, _ -> listOf("Read first page") }, canRefine = { false }, sequence = { listOf(it) },
             save = { requests += it; if (requests.size == 1) throw IOException("Commit acknowledgement lost") })
         session.open(); session.edit("Read textbook")
         session.generate(DesktopAirlockMode.STEPS)

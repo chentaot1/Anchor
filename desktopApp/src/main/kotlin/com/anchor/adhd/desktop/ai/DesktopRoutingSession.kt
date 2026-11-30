@@ -58,7 +58,7 @@ internal class DesktopRoutingSession(
         invalidate()
         saveKey = UUID.randomUUID().toString()
         val id = generation
-        val needsEnrichment = immediate is SmartRouteResult.TaskBreakdown || immediate is SmartRouteResult.BrainDump
+        val needsEnrichment = immediate is SmartRouteResult.TaskBreakdown
         _state.value = DesktopRoutingState(result = immediate, resultId = id, isProcessing = needsEnrichment)
         if (needsEnrichment) {
             val job = scope.launch {

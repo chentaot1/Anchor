@@ -98,6 +98,7 @@ import java.util.concurrent.atomic.AtomicInteger
 data class AirlockState(
     val rawInput: String = "",
     val isSequencing: Boolean = false,
+    val sequencingMessage: String? = null,
     val primaryTaskTitle: String = "",
     val secondaryTaskTitles: List<String> = emptyList(),
     val primaryTaskId: Long? = null,
@@ -383,6 +384,7 @@ class AnchorViewModel(
     val airlockState: StateFlow<AirlockState> = _airlockState.asStateFlow()
 
     private var airlockInferenceJob: Job? = null
+    private var airlockSequenceJob: Job? = null
 
     val focusDurations = container.preferences.focusDurations
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 20 to 5)
@@ -889,10 +891,7 @@ class AnchorViewModel(
         val titles = inboxToday.value.map { it.title }
         if (titles.isEmpty()) return
         launchAi(
-            block = {
-                val query = titles.joinToString(" ")
-                container.aiRepository.triage(titles, academicContext = academicContextFor(query))
-            },
+            block = { container.aiRepository.triage(titles) },
             onSuccess = { _triagePreview.value = it }
         )
     }
@@ -1173,24 +1172,34 @@ class AnchorViewModel(
 
     fun onAiSurfaceClosed() = container.gpuRam.onAiSurfaceClosed()
 
-    fun panicDump(text: String) {
-        val titles = splitCapture(text.trim()).filter { it.isNotBlank() }
-        if (titles.isEmpty()) return
+    fun panicDump(text: String, onSaved: () -> Unit) {
+        if (text.isBlank() || _chatBusy.value) return
+        _chatBusy.value = true
         viewModelScope.launch {
-            val ids = container.planRepository.captureToInbox(titles)
-            persistUndo(ChatUndoOp.CreatedTasks(ids), ChatUndoSource.PANIC)
-            rememberChatTask(titles.firstOrNull())
-            collapseAfterCommit()
-            _message.value = if (ids.size == 1) {
-                "Added \"${titles.first()}\" to Today."
-            } else {
-                "Added ${ids.size} to Today."
+            try {
+                val titles = container.aiRepository.brainDump(text).getOrThrow().tasks
+                if (titles.isEmpty()) {
+                    _message.value = "No tasks found."
+                    return@launch
+                }
+                val ids = container.planRepository.captureToInbox(titles)
+                persistUndo(ChatUndoOp.CreatedTasks(ids), ChatUndoSource.PANIC)
+                rememberChatTask(titles.firstOrNull())
+                onSaved()
+                collapseAfterCommit()
+                _message.value = if (ids.size == 1) "Added \"${titles.first()}\" to Today." else "Added ${ids.size} to Today."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _message.value = "Couldn't add tasks. Your text is still here."
+            } finally {
+                _chatBusy.value = false
             }
         }
     }
 
     fun updateAirlockInput(input: String) {
-        _airlockState.value = _airlockState.value.copy(rawInput = input)
+        _airlockState.value = _airlockState.value.copy(rawInput = input, sequencingMessage = null)
     }
 
     fun setAirlockWorkMinutes(minutes: Int) {
@@ -1198,6 +1207,8 @@ class AnchorViewModel(
     }
 
     fun resetAirlock() {
+        airlockSequenceJob?.cancel()
+        airlockSequenceJob = null
         airlockInferenceJob?.cancel()
         airlockInferenceJob = null
         LlamaBridge.abortGenerate()
@@ -1211,32 +1222,37 @@ class AnchorViewModel(
 
     fun runAirlockSequencer(rawText: String) {
         val trimmed = rawText.trim()
-        if (trimmed.isBlank()) return
-
-        // Tier 1: Deterministic Heuristic (< 5ms)
-        val parseResult = AirlockHeuristic.parse(trimmed)
-        if (parseResult.primaryTask.isBlank()) return
+        if (trimmed.isBlank() || _airlockState.value.isSequencing) return
 
         val previousIds = _airlockState.value.createdTaskIds
         _airlockState.value = _airlockState.value.copy(
             isSequencing = true,
-            primaryTaskTitle = parseResult.primaryTask,
-            secondaryTaskTitles = parseResult.secondaryTasks,
-            somaticStarter = parseResult.defaultSomaticStarter,
-            isReadyForFocus = true
+            sequencingMessage = null
         )
 
-        viewModelScope.launch {
+        airlockSequenceJob = viewModelScope.launch {
             try {
+                val tasks = container.aiRepository.brainDump(trimmed).getOrThrow().tasks
+                if (tasks.isEmpty()) {
+                    _airlockState.value = _airlockState.value.copy(
+                        isSequencing = false, sequencingMessage = "No tasks found. Try writing a concrete action."
+                    )
+                    return@launch
+                }
+                val ranked = container.aiRepository.triage(tasks).getOrThrow().ordered_task_titles
+                val primaryTask = ranked.first()
+                val secondaryTasks = ranked.drop(1)
+                val starter = AirlockHeuristic.generateDefaultSomaticStarter(primaryTask)
+
                 // Remove any tasks created by an earlier Airlock pass in the same session before re-sequencing
                 previousIds.forEach { id ->
                     container.planRepository.deleteTask(id)
                 }
 
                 // Save secondary tasks safely to inbox (relieving mental pressure)
-                val secondaryIds = if (parseResult.secondaryTasks.isNotEmpty()) {
+                val secondaryIds = if (secondaryTasks.isNotEmpty()) {
                     container.planRepository.captureToInbox(
-                        parseResult.secondaryTasks,
+                        secondaryTasks,
                         state = InboxState.TODAY
                     )
                 } else {
@@ -1245,7 +1261,7 @@ class AnchorViewModel(
 
                 // Save primary task to inbox and retain ID
                 val primaryIds = container.planRepository.captureToInbox(
-                    listOf(parseResult.primaryTask),
+                    listOf(primaryTask),
                     state = InboxState.TODAY
                 )
                 val primaryId = primaryIds.firstOrNull()
@@ -1253,6 +1269,10 @@ class AnchorViewModel(
 
                 _airlockState.value = _airlockState.value.copy(
                     isSequencing = false,
+                    primaryTaskTitle = primaryTask,
+                    secondaryTaskTitles = secondaryTasks,
+                    somaticStarter = starter,
+                    isReadyForFocus = true,
                     primaryTaskId = primaryId,
                     createdTaskIds = allIds
                 )
@@ -1267,7 +1287,7 @@ class AnchorViewModel(
                         _airlockState.value = _airlockState.value.copy(isRefiningWithAi = true)
                         try {
                             val systemPrompt = "You help users find a concrete first step. Given a task, output ONLY a single, concrete, 10-second physical first step under 15 words that removes starting friction. No conversational filler, no markdown."
-                            val userPrompt = "Task: \"${parseResult.primaryTask}\"\nFirst physical step:"
+                            val userPrompt = "Task: \"$primaryTask\"\nFirst physical step:"
 
                             val sb = StringBuilder()
                             container.aiEngine.generate(
@@ -1276,7 +1296,7 @@ class AnchorViewModel(
                                 maxTokens = 28
                             ).collect { token ->
                                 sb.append(token)
-                                val candidate = AirlockHeuristic.extractCleanSomaticStarter(sb.toString(), parseResult.defaultSomaticStarter)
+                                val candidate = AirlockHeuristic.extractCleanSomaticStarter(sb.toString(), starter)
                                 _airlockState.value = _airlockState.value.copy(
                                     somaticStarter = candidate
                                 )
@@ -1290,8 +1310,12 @@ class AnchorViewModel(
                         }
                     }
                 }
-            } catch (t: Throwable) {
-                _airlockState.value = _airlockState.value.copy(isSequencing = false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _airlockState.value = _airlockState.value.copy(
+                    isSequencing = false, sequencingMessage = "Couldn't sequence these tasks. Your draft is still here."
+                )
             }
         }
     }
@@ -1547,11 +1571,8 @@ class AnchorViewModel(
                 val titles = inboxTodaySorted.value.map { it.title }
                 if (titles.isEmpty()) {
                     reply("Your inbox is empty — nothing to triage.")
-                } else if (!modelDownloaded.value) {
-                    reply("Triage needs the on-device AI model. Check installation in Settings → AI.")
                 } else {
-                    val query = titles.joinToString(" ")
-                    val result = container.aiRepository.triage(titles, academicContext = academicContextFor(query)).getOrNull()
+                    val result = container.aiRepository.triage(titles).getOrNull()
                     if (result == null) reply("I couldn't triage right now.")
                     else {
                         val list = result.ordered_task_titles.mapIndexed { i, t -> "${i + 1}. $t" }.joinToString("\n")

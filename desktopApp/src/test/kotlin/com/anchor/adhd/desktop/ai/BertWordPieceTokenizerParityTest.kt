@@ -1,19 +1,19 @@
 package com.anchor.adhd.desktop.ai
 
 import com.anchor.adhd.triage.BertWordPieceTokenizer
-import kotlin.io.path.exists
-import kotlin.io.path.readText
+import com.anchor.adhd.triage.TinyBertResources
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class BertWordPieceTokenizerParityTest {
     @Test
     fun matchesHuggingFaceFixtures() {
-        val vocabPath = MultitaskOnnxEngine.defaultBundleDir().resolve("vocab.txt")
-        assumeTrue("ONNX vocab missing at $vocabPath", vocabPath.exists())
-        val tok = BertWordPieceTokenizer.fromVocabText(vocabPath.readText())
+        val tok = TinyBertResources.withModel(File(System.getProperty("java.io.tmpdir")), MultitaskOnnxEngine::openBundle) {
+            BertWordPieceTokenizer.fromVocabText(it.resolve(TinyBertResources.VOCABULARY).readText())
+        }
 
         val cases =
             listOf(
@@ -32,13 +32,13 @@ class BertWordPieceTokenizerParityTest {
     }
 
     @Test
-    fun onnxEngineParsesDumpWhenBundlePresent() {
-        val dir = MultitaskOnnxEngine.defaultBundleDir()
-        assumeTrue("ONNX bundle missing at $dir", dir.resolve("multitask_tinybert.onnx").exists())
-        assertTrue(MultitaskOnnxEngine.verifyManifest(dir))
-        assertTrue(MultitaskOnnxEngine.tryLoad(dir))
-        val tasks = MultitaskOnnxEngine.parseDump("call the pharmacy and finish the thesis chapter")
-        assertTrue(tasks != null && tasks.isNotEmpty())
-        MultitaskOnnxEngine.unload()
+    fun bundledModelExtractsAndPrioritizesWithoutCaptain() = runBlocking {
+        assertEquals(
+            listOf("call the pharmacy", "finish the thesis chapter"),
+            DesktopAiEngine.parseBrainDumpAsync("call the pharmacy, finish the thesis chapter"),
+        )
+        val routine = "organize my bookshelf"
+        val urgent = "submit my assignment due today"
+        assertEquals(listOf(urgent, routine), DesktopAiEngine.triageTasksAsync(listOf(routine, urgent)))
     }
 }

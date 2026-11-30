@@ -9,7 +9,7 @@ Anchor is an offline-first planner for Android and Windows. Capture tasks, choos
 
 On Android, open the downloaded APK and allow installation from your file manager or browser if Android prompts. To enable app protection, open **More → App Blocker → Accessibility settings** and enable Anchor. On Samsung devices, set Anchor’s battery usage to **Unrestricted** so Android can keep the service running.
 
-Planning, focus, and the built-in task tools work offline. Captain’s local model is an optional download. Review imported deadlines before using them in your plan.
+Planning and focus work offline. Anchor includes TinyBERT for on-device task extraction and prioritization. Captain’s local model is an optional download for generative tools. Review imported deadlines before using them in your plan.
 
 ## Build and release
 

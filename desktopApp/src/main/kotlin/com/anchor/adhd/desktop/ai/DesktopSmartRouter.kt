@@ -2,7 +2,6 @@ package com.anchor.adhd.desktop.ai
 
 import com.anchor.adhd.desktop.DesktopDurationLimits
 
-import com.anchor.adhd.domain.AirlockHeuristic
 import kotlin.math.roundToInt
 
 /**
@@ -428,11 +427,11 @@ object DesktopSmartRouter {
                 Regex("""^\d+[\.\)]\s+""", RegexOption.MULTILINE).findAll(trimmed).count() >= 2
 
         if (hasMultipleTasks) {
-            val parsed = AirlockHeuristic.parse(trimmed)
-            val allTasks = listOf(parsed.primaryTask) + parsed.secondaryTasks
+            val allTasks = DesktopAiEngine.triageTasks(DesktopAiEngine.parseBrainDump(trimmed))
+            check(allTasks.isNotEmpty()) { "No tasks found" }
             return SmartRouteResult.BrainDump(
-                tasks = allTasks.filter { it.isNotBlank() },
-                primaryTask = parsed.primaryTask.ifBlank { "Deep Work" },
+                tasks = allTasks,
+                primaryTask = allTasks.first(),
                 headline = "📋 Brain Dump Triaged",
             )
         }
@@ -483,17 +482,6 @@ object DesktopSmartRouter {
                         microSteps = aiSteps,
                         step1Starter = aiSteps.firstOrNull() ?: quick.step1Starter,
                         detail = "Step 1 (<2m): ${aiSteps.first()}",
-                    )
-                } else {
-                    quick
-                }
-            }
-            is SmartRouteResult.BrainDump -> {
-                val aiTasks = DesktopAiEngine.parseBrainDumpAsync(input)
-                if (aiTasks.isNotEmpty()) {
-                    quick.copy(
-                        tasks = aiTasks,
-                        primaryTask = aiTasks.firstOrNull() ?: quick.primaryTask,
                     )
                 } else {
                     quick

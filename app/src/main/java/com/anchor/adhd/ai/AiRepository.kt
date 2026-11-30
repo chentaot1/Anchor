@@ -11,8 +11,9 @@ import com.anchor.adhd.data.model.InboxState
 import com.anchor.adhd.data.model.TaskDifficulty
 import com.anchor.adhd.data.prefs.UserPreferences
 import com.anchor.adhd.domain.BreakdownClamp
-import com.anchor.adhd.domain.parseBrainDumpWithoutModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
@@ -27,11 +28,6 @@ class AiRepository(
     private val preferences: UserPreferences
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-
-    private fun ensureMultitaskLoaded() {
-        if (MultitaskOnnxEngine.isReady()) return
-        MultitaskOnnxEngine.tryLoad(appContext)
-    }
 
     suspend fun breakdownTask(
         title: String,
@@ -78,26 +74,12 @@ class AiRepository(
             BreakdownWithPreview(clamped, json.encodeToString(AiBreakdownResult.serializer(), clamped))
         }
 
-    suspend fun brainDump(text: String): Result<AiBrainDumpResult> {
-        ensureMultitaskLoaded()
-        val onnx = runCatching { MultitaskOnnxEngine.parseDump(text) }.getOrNull()
-        if (onnx != null) {
-            return Result.success(AiBrainDumpResult(tasks = onnx))
-        }
-        return Result.success(AiBrainDumpResult(tasks = parseBrainDumpWithoutModel(text)))
+    suspend fun brainDump(text: String): Result<AiBrainDumpResult> = withContext(Dispatchers.Default) {
+        runCatching { AiBrainDumpResult(tasks = MultitaskOnnxEngine.parseDump(appContext, text)) }
     }
 
-    suspend fun triage(
-        taskTitles: List<String>,
-        academicContext: String = ""
-    ): Result<AiTriageResult> {
-        ensureMultitaskLoaded()
-        val onnx = runCatching { MultitaskOnnxEngine.triage(taskTitles) }.getOrNull()
-        if (onnx != null) {
-            return Result.success(AiTriageResult(ordered_task_titles = onnx))
-        }
-        // Fallback: shorter titles first when classifier unavailable (no GGUF triage).
-        return Result.success(AiTriageResult(ordered_task_titles = taskTitles.sortedBy { it.length }))
+    suspend fun triage(taskTitles: List<String>): Result<AiTriageResult> = withContext(Dispatchers.Default) {
+        runCatching { AiTriageResult(ordered_task_titles = MultitaskOnnxEngine.triage(appContext, taskTitles)) }
     }
 
     suspend fun replanAssistant(

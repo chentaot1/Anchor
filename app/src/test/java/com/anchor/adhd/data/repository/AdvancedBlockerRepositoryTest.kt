@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.anchor.adhd.domain.*
 import com.anchor.adhd.service.FocusTimerState
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -35,14 +37,16 @@ class AdvancedBlockerRepositoryTest {
 
     @Test fun persistedLimitsLocksAndAtomicLeisureSpending() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val repository = AdvancedBlockerRepository(context)
+        val zone = ZoneId.systemDefault()
+        val noon = LocalDate.of(2026, 1, 12).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val repository = AdvancedBlockerRepository(context) { noon }
         repository.clear()
         FocusTimerState.reset()
         val app = AppProtection("social.app", "Social", ProtectionMode.ALWAYS)
         try {
             repository.saveApp(app)
             repository.tick(app.packageName, 5)
-            assertEquals(5L, AdvancedBlockerRepository(context).state.first().usageSeconds[app.packageName])
+            assertEquals(5L, AdvancedBlockerRepository(context) { noon }.state.first().usageSeconds[app.packageName])
             repository.lockApp(app.packageName)
             repository.removeApp(app.packageName)
             repository.saveApp(app.copy(mode = ProtectionMode.TRACK_ONLY))

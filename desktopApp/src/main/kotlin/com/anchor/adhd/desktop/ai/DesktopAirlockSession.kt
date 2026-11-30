@@ -2,7 +2,6 @@ package com.anchor.adhd.desktop.ai
 
 import com.anchor.adhd.desktop.db.DesktopAirlockSave
 import com.anchor.adhd.desktop.db.DesktopAirlockTask
-import com.anchor.adhd.domain.AirlockHeuristic
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,10 +35,15 @@ internal class DesktopAirlockSession(
         if (mode == DesktopAirlockMode.STEPS) DesktopAiEngine.generateMicroSteps(text)
         else DesktopAiEngine.parseBrainDump(text)
     },
-    private val canRefine: () -> Boolean = DesktopAiEngine::isModelReady,
+    private val canRefine: (DesktopAirlockMode) -> Boolean = { mode ->
+        mode == DesktopAirlockMode.STEPS && DesktopAiEngine.isModelReady()
+    },
     private val enrich: suspend (DesktopAirlockMode, String) -> List<String> = { mode, text ->
         if (mode == DesktopAirlockMode.STEPS) DesktopAiEngine.generateMicroStepsAsync(text)
         else DesktopAiEngine.parseBrainDumpAsync(text)
+    },
+    private val sequence: (String) -> List<String> = { input ->
+        DesktopAiEngine.triageTasks(DesktopAiEngine.parseBrainDump(input))
     },
     private val save: suspend (DesktopAirlockSave) -> Unit,
 ) {
@@ -68,19 +72,23 @@ internal class DesktopAirlockSession(
         if (isSaving || _state.value.draft.isBlank()) return false
         if (!scope.isActive) return unavailable()
         val input = _state.value.draft.trim()
-        val parsed = AirlockHeuristic.parse(input)
-        val target = if (mode == DesktopAirlockMode.STEPS) parsed.primaryTask.ifBlank { input } else input
-        val items = try { clean(quick(mode, target)).also { require(it.isNotEmpty()) } }
+        val target: String
+        val secondary: List<String>
+        val items = try {
+            val ranked = if (mode == DesktopAirlockMode.STEPS) sequence(input) else emptyList()
+            target = if (mode == DesktopAirlockMode.STEPS) ranked.first() else input
+            secondary = ranked.drop(1)
+            clean(quick(mode, target)).also { require(it.isNotEmpty()) }
+        }
         catch (_: Exception) {
             _state.value = _state.value.copy(feedback = "Couldn't prepare this preview. Your text is still here; try again.", isError = true)
             return false
         }
         invalidate()
         val token = generation
-        val shouldRefine = runCatching(canRefine).getOrDefault(false)
+        val shouldRefine = runCatching { canRefine(mode) }.getOrDefault(false)
         _state.value = _state.value.copy(
-            preview = DesktopAirlockPreview(UUID.randomUUID().toString(), input, mode, items,
-                if (mode == DesktopAirlockMode.STEPS) parsed.secondaryTasks else emptyList()),
+            preview = DesktopAirlockPreview(UUID.randomUUID().toString(), input, mode, items, secondary),
             isRefining = shouldRefine, feedback = null, isError = false,
         )
         if (shouldRefine) {

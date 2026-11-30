@@ -23,11 +23,11 @@ On Windows, use PowerShell and JDK 17. MSI and EXE packaging also requires WiX v
 
 The Windows installers are under `desktopApp/build/compose/binaries/main-release/`. Verify focus and native blocking on Windows before distribution.
 
-## Optional local models
+## On-device models
 
 On Android, download Captain in onboarding or Settings → AI. On Windows, download the same GGUF and configure it with a compatible `llama-server.exe` in Settings → Local AI. [Download Captain · Supra Q8](https://github.com/chentaot1/Anchor/releases/download/android-v1.0.0/Supra2.5-Captain-Q8_0.gguf)
 
-An optional TinyBERT ONNX bundle can be loaded on Windows from `%APPDATA%\Anchor\models\tinybert-onnx` or a path set in `ANCHOR_TINYBERT_ONNX`. The apps ship without model weights and use built-in task tools when the optional models are unavailable.
+Android and Windows include TinyBERT ONNX for offline task extraction and prioritization. Gradle downloads the bundle and checks its SHA-256 before packaging. To use an existing copy, pass `-PanchorTinyBertBundle=/path/to/anchor-tinybert-onnx.zip` to Gradle.
 
 ## Publish a new release
 

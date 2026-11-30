@@ -13,9 +13,20 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Opt-in device checks: run after the bundled model is installed on the target. */
+/** On-device checks for TinyBERT and the separately installed Captain model. */
 @RunWith(AndroidJUnit4::class)
 class DesktopModelSmokeTest {
+    @Test fun bundledTinyBertExtractsTasksAndPrioritizesUrgency() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(
+            listOf("call the pharmacy", "finish the thesis chapter"),
+            MultitaskOnnxEngine.parseDump(context, "call the pharmacy, finish the thesis chapter"),
+        )
+        val routine = "organize my bookshelf"
+        val urgent = "submit my assignment due today"
+        assertEquals(listOf(urgent, routine), MultitaskOnnxEngine.triage(context, listOf(routine, urgent)))
+    }
+
     @Test fun realDesktopWeightsGenerateStructuredStepsAndUnicode() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = UserPreferences(context)

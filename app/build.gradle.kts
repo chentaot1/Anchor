@@ -17,8 +17,8 @@ android {
         applicationId = if (providers.gradleProperty("anchorUiPreview").isPresent) "com.anchor.adhd.uipreview" else "com.anchor.adhd"
         minSdk = 28
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.0"
+        versionCode = 9
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -87,10 +87,11 @@ android {
     }
 
     sourceSets["main"].assets.srcDir(rootProject.file("licenses"))
+    sourceSets["main"].assets.srcDir(rootProject.layout.buildDirectory.dir("generated/tinybert"))
 
     androidResources {
         noCompress += "gguf"
-        // Model weights are an optional in-app download, including when locally staged for testing.
+        // Keep locally staged Captain GGUF weights out of the APK.
         ignoreAssetsPattern = "models:*.gguf:*.GGUF"
     }
 
@@ -114,6 +115,7 @@ ksp {
 }
 
 tasks.named("preBuild").configure {
+    dependsOn(rootProject.tasks.named("stageTinyBert"))
     doFirst {
         val version = JavaVersion.current()
         if (version < JavaVersion.VERSION_17) {

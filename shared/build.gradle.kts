@@ -19,7 +19,12 @@ kotlin {
         }
     }
 
+    applyDefaultHierarchyTemplate()
     sourceSets {
+        val jvmSharedMain by creating { dependsOn(commonMain.get()) }
+        androidMain.get().dependsOn(jvmSharedMain)
+        named("desktopMain") { dependsOn(jvmSharedMain) }
+
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)

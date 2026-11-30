@@ -110,7 +110,7 @@ fun ChatScreen(vm: AnchorViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = AnchorSpacing.screenHorizontal, vertical = 8.dp),
-                    placeholder = { Text("Dump — commas or new lines", color = tokens.muted) },
+                    placeholder = { Text("Write what’s on your mind", color = tokens.muted) },
                     minLines = 2,
                     shape = RoundedCornerShape(AnchorSpacing.radiusChip),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -133,11 +133,11 @@ fun ChatScreen(vm: AnchorViewModel, modifier: Modifier = Modifier) {
                     HarborCtaButton(
                         onClick = {
                             if (panicInput.isNotBlank()) {
-                                vm.panicDump(panicInput)
-                                panicInput = ""
+                                val submitted = panicInput
+                                vm.panicDump(submitted) { if (panicInput == submitted) panicInput = "" }
                             }
                         },
-                        enabled = panicInput.isNotBlank(),
+                        enabled = panicInput.isNotBlank() && !busy,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text("Add to today", style = MaterialTheme.typography.labelLarge)

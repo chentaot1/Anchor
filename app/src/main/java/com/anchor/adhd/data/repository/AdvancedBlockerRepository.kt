@@ -14,17 +14,17 @@ import kotlinx.serialization.json.Json
 
 private val Context.blockingStore by preferencesDataStore(name = "advanced_blocking")
 
-class AdvancedBlockerRepository(context: Context) {
+class AdvancedBlockerRepository(context: Context, private val nowMillis: () -> Long = System::currentTimeMillis) {
     private val store = context.applicationContext.blockingStore
     private val key = stringPreferencesKey("state")
     private val json = Json { ignoreUnknownKeys = true }
     private fun decode(raw: String?): BlockingState =
         raw?.let { json.decodeFromString<BlockingState>(it) } ?: BlockingState()
-    val state = store.data.map { AdvancedBlocking.rollover(decode(it[key]), System.currentTimeMillis()) }
+    val state = store.data.map { AdvancedBlocking.rollover(decode(it[key]), nowMillis()) }
 
     private suspend fun update(transform: (BlockingState, Long) -> BlockingState) {
         store.edit { prefs ->
-            val now = System.currentTimeMillis()
+            val now = nowMillis()
             val stored = decode(prefs[key])
             val next = transform(AdvancedBlocking.rollover(stored, now), now)
             if (next != stored) prefs[key] = json.encodeToString(next)
@@ -73,7 +73,7 @@ class AdvancedBlockerRepository(context: Context) {
         if (pkg == null) state else AdvancedBlocking.recordUsage(state, pkg, seconds)
     }
 
-    suspend fun creditSession(id: Long, minutes: Int, earnedAt: Long = System.currentTimeMillis()) = update { state, now ->
+    suspend fun creditSession(id: Long, minutes: Int, earnedAt: Long = nowMillis()) = update { state, now ->
         if (AdvancedBlocking.logicalDay(earnedAt) == AdvancedBlocking.logicalDay(now)) AdvancedBlocking.credit(state, id, minutes) else state
     }
 

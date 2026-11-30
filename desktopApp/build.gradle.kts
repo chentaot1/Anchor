@@ -9,6 +9,9 @@ plugins {
 }
 
 sourceSets["main"].resources.srcDir(rootProject.file("licenses"))
+tasks.processResources {
+    from(rootProject.tasks.named("stageTinyBert"))
+}
 
 dependencies {
     implementation(project(":shared"))

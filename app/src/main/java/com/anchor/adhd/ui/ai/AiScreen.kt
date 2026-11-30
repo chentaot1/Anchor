@@ -82,7 +82,7 @@ private val AI_TOOLS = listOf(
     ),
     AiTool(
         title = "Triage",
-        description = "Order today's inbox: quick wins first, then heavy focus.",
+        description = "Order today's inbox by urgency and effort.",
         action = "Triage inbox",
     ),
     AiTool(
@@ -131,6 +131,7 @@ fun AiScreen(vm: AnchorViewModel, modifier: Modifier = Modifier) {
     val input = if (selectedTool == 0) breakdownInput else brainDumpInput
 
     val modelStatusLabel = when {
+        selectedTool == 1 || selectedTool == 2 -> "TinyBERT · built in"
         modelReady && vm.aiNativeRuntime -> "Captain · Supra Q8, offline AI"
         modelReady -> AppCopy.AI_STUB_FILE_ONLY
         vm.aiNativeRuntime -> AppCopy.AI_STUB

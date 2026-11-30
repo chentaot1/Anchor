@@ -20,58 +20,12 @@ class ChatTimeParsingTest {
     }
 
     @Test
-    fun parseBrainDumpWithoutModel_splitsCommasAndLines() {
-        assertEquals(
-            listOf("buy milk", "call mom", "finish lab"),
-            parseBrainDumpWithoutModel("buy milk, call mom\nfinish lab"),
-        )
-    }
-
-    @Test
-    fun parseBrainDumpWithoutModel_singleLineStillOneTask() {
-        assertEquals(listOf("review notes for chem"), parseBrainDumpWithoutModel("review notes for chem"))
-    }
-
-    @Test
-    fun parseBrainDumpWithoutModel_splitsMessyProseConnectors() {
-        val parsed = parseBrainDumpWithoutModel(
-            "ugh I still need to email my TA about extension, finish chem lab report, " +
-                "buy binders, and also maybe clean my desk but idk, and study for calc midterm somehow",
-        )
-        assertTrue(parsed.size >= 4)
-        assertTrue(parsed.any { it.contains("email", ignoreCase = true) })
-        assertTrue(parsed.any { it.contains("lab", ignoreCase = true) })
-        assertTrue(parsed.any { it.contains("binders", ignoreCase = true) })
-        assertTrue(parsed.any { it.contains("desk", ignoreCase = true) })
-        assertTrue(parsed.any { it.contains("calc", ignoreCase = true) })
-    }
-
-    @Test
     fun splitCapture_splitsAmpersandAndKeepsProsAndCons() {
         val amp = splitCapture("buy litter & return cable & charge battery")
         assertEquals(3, amp.size)
         val compounds = splitCapture("jot pros and cons of ISPs and mail Nana")
         assertTrue(compounds.any { it.contains("pros and cons", ignoreCase = true) })
         assertTrue(compounds.any { it.contains("Nana", ignoreCase = true) })
-    }
-
-    @Test
-    fun parseBrainDumpWithoutModel_splitsHarderDiscourseAndEmDash() {
-        val parsed =
-            parseBrainDumpWithoutModel(
-                "gotta renew the library card as well as drop off the dry cleaning " +
-                    "btw cancel Adobe afterwards water succulents",
-            )
-        assertTrue(parsed.size >= 3)
-        assertTrue(parsed.any { it.contains("library", ignoreCase = true) })
-        assertTrue(parsed.any { it.contains("Adobe", ignoreCase = true) })
-        val em =
-            parseBrainDumpWithoutModel(
-                "brain mush — ship the hotfix — pick up Rx — skim the IRB amendment",
-            )
-        assertTrue(em.size >= 3)
-        assertTrue(em.any { it.contains("hotfix", ignoreCase = true) })
-        assertTrue(em.any { it.contains("IRB", ignoreCase = true) })
     }
 
     @Test

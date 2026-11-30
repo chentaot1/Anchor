@@ -6,117 +6,38 @@ import ai.onnxruntime.OrtSession
 import com.anchor.adhd.triage.BertWordPieceTokenizer
 import com.anchor.adhd.triage.MultitaskLogits
 import com.anchor.adhd.triage.MultitaskTriageClassifier
+import com.anchor.adhd.triage.TinyBertResources
+import java.io.File
 import java.nio.LongBuffer
-import java.nio.file.Path
-import kotlin.io.path.exists
-import kotlin.io.path.isDirectory
-import kotlin.io.path.readText
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 
-/**
- * Desktop ONNX Runtime host for multitask TinyBERT dump/triage.
- * Bundle dir must contain multitask_tinybert.onnx (+ .data), vocab.txt, model_meta.json.
- */
+/** ONNX Runtime host for Anchor's bundled task extraction and triage model. */
 object MultitaskOnnxEngine {
-    @Volatile
     private var classifier: MultitaskTriageClassifier? = null
 
-    @Volatile
-    private var loadedDir: Path? = null
+    @Synchronized
+    fun parseDump(text: String): List<String> = model().parseDump(text)
 
-    @Volatile
-    private var session: OrtSession? = null
+    @Synchronized
+    fun triage(titles: List<String>): List<String> = model().triage(titles)
 
-    @Volatile
-    private var env: OrtEnvironment? = null
+    internal fun openBundle() = checkNotNull(
+        javaClass.getResourceAsStream("/${TinyBertResources.ARCHIVE}")
+    ) { "The TinyBERT model is missing from the installation" }
 
-    fun isReady(): Boolean = classifier != null
-
-    fun unload() {
-        synchronized(this) {
-            classifier = null
-            loadedDir = null
-            session?.close()
-            session = null
-            // OrtEnvironment is process-global; do not close.
-            env = null
-        }
-    }
-
-    fun tryLoad(bundleDir: Path): Boolean {
-        if (!bundleDir.isDirectory()) return false
-        val onnx = bundleDir.resolve("multitask_tinybert.onnx")
-        val vocab = bundleDir.resolve("vocab.txt")
-        if (!onnx.exists() || !vocab.exists()) return false
-        return try {
-            synchronized(this) {
-                unload()
+    private fun model(): MultitaskTriageClassifier {
+        classifier?.let { return it }
+        try {
+            return TinyBertResources.withModel(File(System.getProperty("java.io.tmpdir")), ::openBundle) { directory ->
+                val vocabulary = directory.resolve(TinyBertResources.VOCABULARY).readText()
+                val tokenizer = BertWordPieceTokenizer.fromVocabText(vocabulary)
                 val environment = OrtEnvironment.getEnvironment()
-                val opts = OrtSession.SessionOptions()
-                val sess = environment.createSession(onnx.toAbsolutePath().toString(), opts)
-                val tokenizer = BertWordPieceTokenizer.fromVocabText(vocab.readText())
-                val runner =
-                    MultitaskLogitsRunnerImpl(environment, sess)
-                classifier = MultitaskTriageClassifier(tokenizer, runner)
-                session = sess
-                env = environment
-                loadedDir = bundleDir
-                true
+                val graph = directory.resolve(TinyBertResources.GRAPH)
+                val loaded = OrtSession.SessionOptions().use { environment.createSession(graph.absolutePath, it) }
+                MultitaskTriageClassifier(tokenizer, MultitaskLogitsRunnerImpl(environment, loaded)).also { classifier = it }
             }
-        } catch (_: Exception) {
-            unload()
-            false
+        } catch (e: LinkageError) {
+            throw IllegalStateException("TinyBERT runtime could not load", e)
         }
-    }
-
-    fun parseDump(text: String): List<String>? = classifier?.parseDump(text)
-
-    fun triage(titles: List<String>): List<String>? = classifier?.triage(titles)
-
-    fun defaultBundleDir(): Path {
-        val configured = System.getenv("ANCHOR_TINYBERT_ONNX")
-        if (!configured.isNullOrBlank()) return Path.of(configured)
-        val appData = System.getenv("APPDATA") ?: "${System.getProperty("user.home")}/AppData/Roaming"
-        return Path.of(appData, "Anchor", "models", "tinybert-onnx")
-    }
-
-    fun tryLoadDefault(): Boolean = tryLoad(defaultBundleDir())
-
-    fun verifyManifest(bundleDir: Path): Boolean {
-        val manifestPath = bundleDir.resolve("MANIFEST.json")
-        if (!manifestPath.exists()) return true // optional for local dev
-        return try {
-            val root = Json.parseToJsonElement(manifestPath.readText()).jsonObject
-            val files = root.getValue("files").jsonObject
-            for ((name, metaEl) in files) {
-                val meta = metaEl.jsonObject
-                val expectedBytes = meta.getValue("bytes").jsonPrimitive.long
-                val expectedSha = meta.getValue("sha256").jsonPrimitive.content
-                val path = bundleDir.resolve(name)
-                if (!path.exists() || path.toFile().length() != expectedBytes) return false
-                val actual = sha256(path)
-                if (!actual.equals(expectedSha, ignoreCase = true)) return false
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun sha256(path: Path): String {
-        val md = java.security.MessageDigest.getInstance("SHA-256")
-        path.toFile().inputStream().use { input ->
-            val buf = ByteArray(1024 * 1024)
-            while (true) {
-                val n = input.read(buf)
-                if (n <= 0) break
-                md.update(buf, 0, n)
-            }
-        }
-        return md.digest().joinToString("") { b -> "%02x".format(b) }
     }
 
     private class MultitaskLogitsRunnerImpl(

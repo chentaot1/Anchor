@@ -73,6 +73,7 @@ class DesktopAirlockSaveTest {
         val initial = db.tasks.value.size
         var attempts = 0
         val session = DesktopAirlockSession(scope, quick = { _, _ -> listOf("Primary fixture", "Secondary fixture") },
+            sequence = { listOf(it) },
             canRefine = { false }, save = { request -> db.saveAirlockTasks(request); if (++attempts == 1) throw IOException("Acknowledgement lost") })
         session.open(); session.edit("Raw fixture"); session.generate(DesktopAirlockMode.STEPS)
         val key = session.state.value.preview!!.key

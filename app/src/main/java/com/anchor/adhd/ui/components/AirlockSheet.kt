@@ -189,6 +189,10 @@ fun AirlockSheetContent(
                     ),
                 )
 
+                state.sequencingMessage?.let { message ->
+                    Text(message, color = tokens.ink, style = MaterialTheme.typography.bodySmall)
+                }
+
                 HarborCtaButton(
                     onClick = { onSequence(state.rawInput) },
                     enabled = state.rawInput.isNotBlank() && !state.isSequencing,

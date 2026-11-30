@@ -22,7 +22,7 @@ jobs:
       - name: Verify public edition boundary checks
         run: python3 -m unittest discover -s tools -p 'test_public_source_boundary.py'
 
-      - name: Test APK model exclusion checks
+      - name: Test APK model delivery checks
         run: python3 -m unittest discover -s tools -p 'test_android_apk_delivery.py'
 
       - name: Set up JDK 17
@@ -111,11 +111,11 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleRelease --stacktrace
 
-      - name: Verify model-free APK and ARM64 runtime
+      - name: Verify APK, TinyBERT and ARM64 runtime
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           python3 tools/verify_android_apk.py "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -Fx 'Signer #1 certificate SHA-256 digest: ef2149d1f0e2f4a9aba742ccb448f7abf6c9810f5b2d466220a0d30c19f01a12'
 
       - name: Rename APK
         id: package

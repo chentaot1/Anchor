@@ -2,10 +2,16 @@
 
 Anchor is an offline-first planner for Android and Windows. Capture tasks, choose a next action, and run focus sessions with optional distraction controls. The Android app offers Student mode for syllabus imports, assignments, and course reminders. Turn it off in onboarding or under Settings → Planning for everyday planning.
 
-## Install
+## Downloads
 
-- **Android:** Install the signed ARM64 APK from the [releases page](https://github.com/chentaot1/Anchor/releases). Requires Android 9 or later.
-- **Windows:** Download the MSI or EXE installer from the [releases page](https://github.com/chentaot1/Anchor/releases). The installer includes a Java runtime. Native distraction controls are designed for Windows 11.
+| Platform | Download |
+| --- | --- |
+| Windows 11 · v1.0.1 | [MSI installer](https://github.com/chentaot1/Anchor/releases/download/desktop-v1.0.1/anchor-desktop-1.0.1-setup.msi) · [EXE installer](https://github.com/chentaot1/Anchor/releases/download/desktop-v1.0.1/anchor-desktop-1.0.1.exe) |
+| Android 9+ · v1.0.1 | [Signed APK for ARM64](https://github.com/chentaot1/Anchor/releases/download/android-v1.0.1/anchor-android-1.0.1.apk) |
+
+[Release notes and older versions](https://github.com/chentaot1/Anchor/releases)
+
+The Windows installers include a Java runtime.
 
 On Android, open the downloaded APK and allow installation from your file manager or browser if Android prompts. To enable app protection, open **More → App Blocker → Accessibility settings** and enable Anchor. On Samsung devices, set Anchor’s battery usage to **Unrestricted** so Android can keep the service running.
 

@@ -51,4 +51,4 @@ git tag -a desktop-v1.0.1 -m 'Windows v1.0.1'
 git push origin refs/tags/android-v1.0.1 refs/tags/desktop-v1.0.1
 ```
 
-After Actions completes, verify that each GitHub Release contains the expected files and test installation on the target platform. Keep the tagged source and its build instructions available with the release, and preserve the third-party notices and Windows `runtime/legal` directory. The Windows installers are unsigned.
+After Actions completes, verify that each GitHub Release contains the expected files and test installation on the target platform. Update the version and download links for that platform in the README. Keep the tagged source and its build instructions available with the release, and preserve the third-party notices and Windows `runtime/legal` directory. The Windows installers are unsigned.

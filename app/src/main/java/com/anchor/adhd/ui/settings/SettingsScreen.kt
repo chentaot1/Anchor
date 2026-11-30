@@ -938,17 +938,17 @@ private fun ModelCatalogCard(
     val needsSpace = freeDiskBytes < requiredFreeBytes
     AnchorWell(contentPadding = PaddingValues(0.dp)) {
         SettingsInset {
-            Text("Desktop main model", style = MaterialTheme.typography.titleSmall)
-            Text(entry.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${entry.quant} · ${entry.sizeLabel()} · works offline", style = MaterialTheme.typography.bodySmall)
+            Text(entry.label, style = MaterialTheme.typography.titleSmall)
+            Text(entry.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             if (downloaded) {
                 Text(if (active) "Installed and active" else "Installed", color = MaterialTheme.colorScheme.primary)
-                if (!active) Button(onClick = onActivate, modifier = Modifier.fillMaxWidth()) { Text("Use desktop model") }
+                if (!active) Button(onClick = onActivate, modifier = Modifier.fillMaxWidth()) { Text("Use Captain") }
             } else {
-                Text(if (needsSpace) "Free storage for the remaining download plus 500 MB." else "Optional ${entry.sizeLabel()} download from GitHub. Wi-Fi is recommended. Tasks and conversations stay on your device.",
-                    color = if (needsSpace) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (needsSpace) {
+                    Text("Free storage for the remaining download plus 500 MB.", color = MaterialTheme.colorScheme.error)
+                }
                 Button(onClick = onDownload, enabled = !downloading && !needsSpace, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (downloading) "Downloading…" else "Download / resume (${entry.sizeLabel()})")
+                    Text(if (downloading) "Downloading…" else "Download Captain (${entry.sizeLabel()})")
                 }
             }
         }

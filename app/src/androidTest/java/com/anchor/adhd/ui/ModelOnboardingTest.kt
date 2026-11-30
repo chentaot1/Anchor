@@ -89,7 +89,7 @@ class ModelOnboardingTest {
                     onDownload = { downloads++ }, onPause = {}, onContinue = { continued++ })
             }
         }
-        compose.onNodeWithText("Download model (1.2 GB)").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Download Captain (1.2 GB)").performScrollTo().assertIsEnabled()
         assertEquals(0, downloads)
         compose.onNodeWithText("Skip for now").performScrollTo().assertIsEnabled().performClick()
         assertEquals(1, continued)
@@ -107,7 +107,7 @@ class ModelOnboardingTest {
                     onDownload = { downloads++ }, onPause = {}, onContinue = {})
             }
         }
-        compose.onNodeWithText("Download model (1.2 GB)").performScrollTo().performClick()
+        compose.onNodeWithText("Download Captain (1.2 GB)").performScrollTo().performClick()
         assertEquals(1, downloads)
     }
 }

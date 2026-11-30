@@ -22,6 +22,8 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 
+internal const val CAPTAIN_MODEL_FILENAME = "Supra2.5-Captain-Q8_0.gguf"
+
 sealed interface LlamaServerStatus {
     data object Idle : LlamaServerStatus
 
@@ -145,7 +147,7 @@ class LlamaServerClient(
         val userHome = System.getProperty("user.home")
         val downloadsDir = File(userHome, "Downloads")
         val appData = System.getenv("APPDATA") ?: "$userHome/AppData/Roaming"
-        val captain = "Supra2.5-Captain-Q8_0.gguf"
+        val captain = CAPTAIN_MODEL_FILENAME
         val candidates =
             listOf(
                 File(downloadsDir, captain),
@@ -184,7 +186,7 @@ class LlamaServerClient(
 
             val model = resolveModel(modelPath)
             if (model == null) {
-                _status.value = LlamaServerStatus.Error("Model file not found: Supra2.5-Captain-Q8_0.gguf")
+                _status.value = LlamaServerStatus.Error("Captain's chat file is missing. Choose a model file in Settings.")
                 return@launch
             }
 

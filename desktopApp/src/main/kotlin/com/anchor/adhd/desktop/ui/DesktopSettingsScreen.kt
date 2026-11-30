@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.anchor.adhd.desktop.DesktopDurationLimits
+import com.anchor.adhd.desktop.ai.CAPTAIN_MODEL_FILENAME
 import com.anchor.adhd.desktop.ai.DesktopAiEngine
 import com.anchor.adhd.desktop.ai.InferenceBenchmarkResult
 import com.anchor.adhd.desktop.ai.LlamaServerStatus
@@ -159,7 +160,7 @@ private fun DesktopSettingsSwitchRow(
 
 /**
  * Windows 11 Settings & Storage Management Screen.
- * Includes On-Device AI Engine management (Supra2.5-Captain-Q8_0).
+ * Includes on-device Captain settings.
  */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -470,7 +471,7 @@ internal fun DesktopSettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Model path",
+                                text = "Selected model",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 color = tokens.muted,
@@ -478,7 +479,7 @@ internal fun DesktopSettingsScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = aiModelPath,
+                                text = if (modelFile.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true)) "Captain" else aiModelPath,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = tokens.ink2,
@@ -576,28 +577,13 @@ internal fun DesktopSettingsScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = file.name,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) tokens.ink else tokens.ink2,
-                                                fontSize = 12.sp,
-                                            )
-                                            Text(
-                                                text =
-                                                    if (file.name.contains("Ling-3.0", ignoreCase = true)) {
-                                                        "Ling 3.0 MoE • Rich Conversational Nuance & Coaching"
-                                                    } else if (file.name.contains("Fable5-Thinking-Q8", ignoreCase = true)) {
-                                                        "Captain (Supra Q8) • On-device planning assistant"
-                                                    } else {
-                                                        "Local On-Device GGUF Weights"
-                                                    },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (isSelected) tokens.captain else tokens.muted,
-                                                fontSize = 10.sp,
-                                            )
-                                        }
+                                        Text(
+                                            text = if (file.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true)) "Captain" else file.name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) tokens.ink else tokens.ink2,
+                                            fontSize = 12.sp,
+                                        )
                                     }
 
                                     AnchorChip(

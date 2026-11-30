@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.anchor.adhd.desktop.DesktopDurationLimits
+import com.anchor.adhd.desktop.ai.CAPTAIN_MODEL_FILENAME
 import com.anchor.adhd.domain.AppearanceMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -93,7 +94,7 @@ class DesktopUserPreferences internal constructor(private val dataStoreOverride:
         val userHome = System.getProperty("user.home")
         val downloadsDir = File(userHome, "Downloads")
         val appData = System.getenv("APPDATA") ?: "$userHome/AppData/Roaming"
-        val captain = "Supra2.5-Captain-Q8_0.gguf"
+        val captain = CAPTAIN_MODEL_FILENAME
         val candidates =
             listOf(
                 File(downloadsDir, captain),

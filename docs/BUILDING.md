@@ -25,7 +25,9 @@ The Windows installers are under `desktopApp/build/compose/binaries/main-release
 
 ## Optional local models
 
-On Android, download Captain in onboarding or Settings → AI. The pinned GGUF asset is hosted on [Anchor Legacy’s Captain release](https://github.com/chentaot1/Anchor-Legacy/releases/tag/captain-gguf-v1). On Windows, configure a compatible `llama-server.exe` and the GGUF in Settings → Local AI. An optional TinyBERT ONNX bundle can be loaded from `%APPDATA%\Anchor\models\tinybert-onnx` or a path set in `ANCHOR_TINYBERT_ONNX`. The apps ship without model weights and use built-in task tools when the optional models are unavailable.
+On Android, download Captain in onboarding or Settings → AI. On Windows, download the same GGUF and configure it with a compatible `llama-server.exe` in Settings → Local AI. [Download Captain · Supra Q8](https://github.com/chentaot1/Anchor/releases/download/android-v1.0.0/Supra2.5-Captain-Q8_0.gguf)
+
+An optional TinyBERT ONNX bundle can be loaded on Windows from `%APPDATA%\Anchor\models\tinybert-onnx` or a path set in `ANCHOR_TINYBERT_ONNX`. The apps ship without model weights and use built-in task tools when the optional models are unavailable.
 
 ## Publish a new release
 

@@ -183,7 +183,7 @@ class ModelDownloadManager(
         const val Q4_FILENAME = MODEL_FILENAME
         /** GitHub Release asset; must match pinned bytes/SHA-256. */
         const val DEFAULT_MODEL_URL =
-            "https://github.com/chentaot1/Anchor-legacy/releases/download/captain-gguf-v1/Supra2.5-Captain-Q8_0.gguf"
+            "https://github.com/chentaot1/Anchor/releases/download/android-v1.0.0/$MODEL_FILENAME"
         const val Q4_MODEL_URL = DEFAULT_MODEL_URL
     }
 }

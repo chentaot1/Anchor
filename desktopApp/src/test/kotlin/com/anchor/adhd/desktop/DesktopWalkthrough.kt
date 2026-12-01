@@ -5,8 +5,8 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -61,12 +61,17 @@ object DesktopWalkthrough {
         try {
             println("Mounting the production Compose app offscreen.")
             runDesktopComposeUiTest(width = 1440, height = 1000) {
-                setContent {
-                    AnchorTheme(reducedMotion = true) { DesktopAnchorApp(prefs = preferences) }
+                // The full app always has countdown and statistics work scheduled.
+                // Advance one frame at a time instead of asking Compose to run until idle.
+                mainClock.autoAdvance = false
+                runOnUiThread {
+                    setContent {
+                        AnchorTheme(reducedMotion = true) { DesktopAnchorApp(prefs = preferences) }
+                    }
                 }
                 try {
                     println("Waiting for offline Captain.")
-                    waitUntil(timeoutMillis = 60_000) {
+                    awaitFrame("offline Captain", 60_000) {
                         val status = DesktopAiEngine.engineStatus.value
                         check(status !is LlamaServerStatus.Error) { status.toString() }
                         status is LlamaServerStatus.Ready
@@ -77,21 +82,19 @@ object DesktopWalkthrough {
                     saveFrame(artifacts, "01-home")
                     println("Opening each task’s Captain steps in Plan.")
                     onNodeWithText("Plan").performClick()
-                    onNodeWithContentDescription("Break down $remote with Captain").performClick()
-                    waitUntil(timeoutMillis = 60_000) { textExists("Tailored steps") }
+                    openSteps(remote)
                     check(textExists("old batteries", substring = true)) { "Remote steps lacked a battery action" }
                     saveFrame(artifacts, "02-remote-steps")
-                    onNodeWithContentDescription("Break down $phone with Captain").performClick()
-                    waitUntil(timeoutMillis = 60_000) { textExists("Tailored steps") }
+                    openSteps(phone)
                     check(textExists("compare", substring = true)) { "Phone plan steps lacked a comparison" }
                     check(!textExists("Open the instructions or materials for", substring = true)) { "Generic steps appeared" }
                     saveFrame(artifacts, "03-phone-plan-steps")
                     println("Starting and pausing focus from a generated step.")
                     onNodeWithText("Start step 1 now").performClick()
-                    waitUntil(timeoutMillis = 10_000) { textExists("Pause focus") }
+                    awaitFrame("focus started") { textExists("Pause focus") }
                     saveFrame(artifacts, "04-focus")
                     onNodeWithText("Pause focus").performClick()
-                    waitUntil(timeoutMillis = 10_000) { textExists("Resume focus") }
+                    awaitFrame("focus paused") { textExists("Resume focus") }
                     println("Walkthrough passed: captured two tasks, generated distinct Captain steps, and started and paused focus.")
                 } catch (failure: Throwable) {
                     runCatching { saveFrame(artifacts, "failure") }
@@ -105,10 +108,31 @@ object DesktopWalkthrough {
     }
 
     private fun ComposeUiTest.captureTask(title: String) {
-        waitUntil(timeoutMillis = 10_000) { textExists("Add a task…") }
-        onNode(hasSetTextAction()).performClick().performTextInput(title)
+        awaitFrame("empty capture field") { textExists("Add a task…") }
+        val input = onNode(hasSetTextAction())
+        input.performClick()
+        mainClock.advanceTimeByFrame()
+        input.performTextInput(title)
+        awaitFrame("entered task") { textExists(title) }
         onNodeWithText("Add task").performClick()
-        waitUntil(timeoutMillis = 10_000) { textExists("Add a task…") }
+        awaitFrame("task saved") { textExists("Add a task…") }
+    }
+
+    private fun ComposeUiTest.openSteps(title: String) {
+        val action = hasContentDescription("Break down $title with Captain")
+        awaitFrame("task in Plan") { onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
+        onNode(action).performClick()
+        awaitFrame("Captain steps", 40_000) { textExists("Tailored steps") }
+    }
+
+    private fun ComposeUiTest.awaitFrame(stage: String, timeoutMillis: Long = 10_000, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + timeoutMillis * 1_000_000
+        do {
+            mainClock.advanceTimeByFrame()
+            if (condition()) return
+            Thread.sleep(25)
+        } while (System.nanoTime() < deadline)
+        error("Timed out waiting for $stage.")
     }
 
     private fun SemanticsNodeInteractionsProvider.textExists(text: String, substring: Boolean = false): Boolean =

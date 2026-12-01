@@ -44,6 +44,7 @@ class DesktopAirlockSaveTest {
     }
 
     @Test fun failedNowPromotionRollsBackTasksAcknowledgementsAndPreviousSelection() = runBlocking {
+        db.insertTask("Current focus")
         db.makeTaskNow(db.tasks.value.first().id)
         val initial = db.tasks.value.toList()
         sql("CREATE TRIGGER reject_airlock_now BEFORE UPDATE ON tasks WHEN NEW.title='Primary fixture' AND NEW.isNextAction=1 BEGIN SELECT RAISE(ABORT,'NOW failure'); END;")

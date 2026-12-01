@@ -21,6 +21,7 @@ class DesktopNowSelectionTest {
         file = temporary.newFile("now.db")
         db = AnchorDesktopDatabase(CoroutineScope(Dispatchers.Unconfined), customDbFile = file)
         db.initialize()
+        db.insertTask("Current milestone")
         original = db.makeTaskNow(db.tasks.value.first().id)
         db.insertTask("Selection fixture", 35)
         target = db.tasks.value.single { it.title == "Selection fixture" }

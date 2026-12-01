@@ -142,10 +142,14 @@ class DesktopBackupSafetyTest {
         val originalSessions = db.getFocusSessions()
         java.sql.DriverManager.getConnection("jdbc:sqlite:${File(folder.root, "anchor.db").absolutePath}").use { conn ->
             conn.createStatement().use { stmt ->
-                stmt.execute("CREATE TRIGGER reject_starter BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT, 'Simulated starter failure'); END;")
+                stmt.execute("CREATE TRIGGER reject_task_delete BEFORE DELETE ON tasks BEGIN SELECT RAISE(ABORT, 'Simulated task deletion failure'); END;")
+                stmt.execute("CREATE TRIGGER reject_focus_delete BEFORE DELETE ON focus_sessions BEGIN SELECT RAISE(ABORT, 'Simulated focus deletion failure'); END;")
             }
         }
         assertTrue(runCatching { db.clearAllTasks() }.isFailure)
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${File(folder.root, "anchor.db").absolutePath}").use { conn ->
+            conn.createStatement().use { it.execute("DROP TRIGGER reject_task_delete;") }
+        }
         assertTrue(runCatching { db.resetAllData() }.isFailure)
         assertEquals(originalSessions, db.getFocusSessions())
         val reopened = database()

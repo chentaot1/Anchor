@@ -88,6 +88,7 @@ import com.anchor.adhd.desktop.ui.DesktopBlockerScreen
 import com.anchor.adhd.desktop.ui.DesktopCustomDurationDialog
 import com.anchor.adhd.desktop.ui.DesktopFloatingIslandWindow
 import com.anchor.adhd.desktop.ui.DesktopFocusScreen
+import com.anchor.adhd.desktop.ui.rememberDesktopFocusChecklist
 import com.anchor.adhd.desktop.ui.DesktopHomeDeck
 import com.anchor.adhd.desktop.ui.DesktopNavigationSidebar
 import com.anchor.adhd.desktop.ui.DesktopPlanScreen
@@ -648,6 +649,7 @@ internal fun DesktopAnchorApp(
 
     val currentTask = tasks.firstOrNull { !it.isCompleted }
     val focusTask = if (hasFocusSession) focusTaskSnapshot else currentTask
+    val focusChecklist = rememberDesktopFocusChecklist(focusTask)
 
     fun canReplaceData(): Boolean = !dataOperations.isBusy && !routingSession.isActing && !thoughtCapture.isSaving && !rescueCapture.isSaving && !isSavingMilestoneCapture && !airlock.isSaving && !milestoneSteps.isSaving && timerRecoveryReady && timerRecoveryStatus.error == null &&
         !timerRecoveryStatus.hasPendingWrite && !focusLedger.isOpen && isWorkPhase && !isFocusActive &&
@@ -1350,6 +1352,7 @@ internal fun DesktopAnchorApp(
                             // Dedicated Focus Canvas Screen (Tide Ring, Countdown, Micro-steps, Controls)
                             DesktopFocusScreen(
                                 currentTask = focusTask,
+                                checklist = focusChecklist,
                                 isFocusActive = isFocusActive,
                                 remainingSeconds = remainingSeconds,
                                 durationMinutes = durationMinutes,

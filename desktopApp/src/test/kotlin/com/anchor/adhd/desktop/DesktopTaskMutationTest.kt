@@ -21,6 +21,7 @@ class DesktopTaskMutationTest {
         file = temporary.newFile("task-mutations.db")
         db = AnchorDesktopDatabase(CoroutineScope(Dispatchers.Unconfined), customDbFile = file)
         db.initialize()
+        db.insertTask("Milestone to update")
     }
 
     @Test fun explicitCompletionIsIdempotentUsesFreshMetadataAndRejectsMissingTasks() = runBlocking {

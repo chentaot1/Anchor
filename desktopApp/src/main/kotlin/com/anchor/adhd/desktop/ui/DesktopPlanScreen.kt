@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -79,6 +80,8 @@ import com.anchor.adhd.ui.components.HarborCtaButton
 import com.anchor.adhd.ui.components.HarborEmptyState
 import com.anchor.adhd.ui.theme.AnchorSpacing
 import com.anchor.adhd.ui.theme.LocalAnchorTokens
+
+internal const val CAPTAIN_STEP_LIST_TAG = "captain-step-list"
 
 private enum class DesktopPlanFilter {
     ALL,
@@ -745,7 +748,10 @@ private fun CaptainMicroStepsWell(
             )
         }
         if (steps.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.testTag(CAPTAIN_STEP_LIST_TAG),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 steps.forEachIndexed { index, step ->
                     Row(
                         verticalAlignment = Alignment.Top,

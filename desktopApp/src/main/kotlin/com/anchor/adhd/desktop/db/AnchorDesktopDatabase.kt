@@ -45,6 +45,7 @@ data class DesktopTask(
     val isNextAction: Boolean = false,
     val createdAtMillis: Long = System.currentTimeMillis(),
     val sortOrder: Int = 0,
+    val isMicroStep: Boolean = false,
 )
 
 data class DesktopFocusSession(
@@ -271,10 +272,18 @@ class AnchorDesktopDatabase(
                             isCompleted INTEGER DEFAULT 0,
                             isNextAction INTEGER DEFAULT 0,
                             createdAtMillis INTEGER NOT NULL,
-                            sortOrder INTEGER DEFAULT 0
+                            sortOrder INTEGER DEFAULT 0,
+                            isMicroStep INTEGER NOT NULL DEFAULT 0
                         );
                         """.trimIndent(),
                     )
+                    val hasMicroStepColumn = stmt.executeQuery("PRAGMA table_info(tasks);").use { columns ->
+                        generateSequence { if (columns.next()) columns.getString("name") else null }
+                            .any { it == "isMicroStep" }
+                    }
+                    if (!hasMicroStepColumn) {
+                        stmt.execute("ALTER TABLE tasks ADD COLUMN isMicroStep INTEGER NOT NULL DEFAULT 0;")
+                    }
 
                     // Capture acknowledgements are local bookkeeping, removed with their task.
                     stmt.execute(
@@ -508,20 +517,6 @@ class AnchorDesktopDatabase(
                     """.trimIndent())
                     stmt.executeUpdate("INSERT OR IGNORE INTO meta_kv (key, value) VALUES ('zero_streak_seed_v1', '1');")
 
-                    // Public profiles start without saved links or protection rules.
-                    // Initial starter task if empty
-                    val countRes = stmt.executeQuery("SELECT COUNT(*) FROM tasks;")
-                    if (countRes.next() && countRes.getInt(1) == 0) {
-                        stmt.execute(
-                            """
-                            INSERT INTO tasks (title, notes, durationMinutes, difficulty, isCompleted, isNextAction, createdAtMillis, sortOrder)
-                            VALUES ('Anchor on your next milestone', 'Welcome to Anchor PC! Press space or click Start to begin.', 25, 'EASY', 0, 1, ${System.currentTimeMillis()}, 0);
-                            """.trimIndent(),
-                        )
-                    }
-
-                    // Courses, assignments and timetables are supplied by the user.
-
                 }
             }
             refreshAll()
@@ -601,11 +596,13 @@ class AnchorDesktopDatabase(
         require(request.steps.isNotEmpty() && request.steps.all { it.isNotBlank() })
         withTaskTransaction { conn ->
             val source = readTasks(conn).singleOrNull { it.id == request.sourceId }
-            check(source != null && !source.isCompleted && source.title == request.sourceTitle) {
+            check(source != null && !source.isCompleted && source.title == request.sourceTitle &&
+                (request.sourceNotes == null || source.notes == request.sourceNotes)
+            ) {
                 "The source task changed. Prepare its steps again."
             }
             val steps = if (request.startFirst) request.steps.take(1) else request.steps
-            saveCapturedTaskBatch(conn, DesktopAirlockSave(request.key, steps.map { DesktopAirlockTask(it, 5) },
+            saveCapturedTaskBatch(conn, DesktopAirlockSave(request.key, steps.map { DesktopAirlockTask(it, 5, isMicroStep = true) },
                 if (request.startFirst) 0 else null))
         }
     }
@@ -619,13 +616,13 @@ class AnchorDesktopDatabase(
             val itemKey = java.util.UUID.nameUUIDFromBytes(
                 "${request.key}:${title.length}:$title:$occurrence".toByteArray(Charsets.UTF_8),
             ).toString()
-            insertCapturedTask(conn, itemKey, title, task.durationMinutes)
+            insertCapturedTask(conn, itemKey, title, task.durationMinutes, task.isMicroStep)
         }
         return request.anchorIndex?.let { index -> promoteTaskNow(conn, ids[index]) }
     }
 
 
-    private fun insertCapturedTask(conn: Connection, key: String, title: String, minutes: Int): Long {
+    private fun insertCapturedTask(conn: Connection, key: String, title: String, minutes: Int, isMicroStep: Boolean = false): Long {
         val previous = conn.prepareStatement("SELECT taskId, title FROM task_captures WHERE captureKey = ?;").use { stmt ->
             stmt.setString(1, key)
             stmt.executeQuery().use { rs -> if (rs.next()) rs.getLong(1) to rs.getString(2) else null }
@@ -634,10 +631,11 @@ class AnchorDesktopDatabase(
             check(previous.second == title) { "Capture identity belongs to a different thought" }
             return previous.first
         }
-        conn.prepareStatement("INSERT INTO tasks (title, durationMinutes, createdAtMillis, sortOrder) VALUES (?, ?, ?, 0);").use { stmt ->
+        conn.prepareStatement("INSERT INTO tasks (title, durationMinutes, createdAtMillis, sortOrder, isMicroStep) VALUES (?, ?, ?, 0, ?);").use { stmt ->
             stmt.setString(1, title)
             stmt.setInt(2, minutes)
             stmt.setLong(3, System.currentTimeMillis())
+            stmt.setBoolean(4, isMicroStep)
             stmt.executeUpdate()
         }
         val taskId = conn.createStatement().use { stmt ->
@@ -776,6 +774,7 @@ class AnchorDesktopDatabase(
         isNextAction = rs.getInt("isNextAction") == 1,
         createdAtMillis = rs.getLong("createdAtMillis"),
         sortOrder = rs.getInt("sortOrder"),
+        isMicroStep = rs.getBoolean("isMicroStep"),
     )
 
     internal suspend fun deleteTask(id: Long): DesktopTaskDeletion = deleteTasks("id = ?", id)
@@ -824,8 +823,8 @@ class AnchorDesktopDatabase(
             }
             conn.prepareStatement(
                 """
-                INSERT INTO tasks (id, title, notes, durationMinutes, difficulty, isCompleted, isNextAction, createdAtMillis, sortOrder)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                INSERT INTO tasks (id, title, notes, durationMinutes, difficulty, isCompleted, isNextAction, createdAtMillis, sortOrder, isMicroStep)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """.trimIndent(),
             ).use { stmt ->
                 for (task in deleted) {
@@ -839,6 +838,7 @@ class AnchorDesktopDatabase(
                     stmt.setInt(7, if (restoreNextAction) 1 else 0)
                     stmt.setLong(8, task.createdAtMillis)
                     stmt.setInt(9, task.sortOrder)
+                    stmt.setBoolean(10, task.isMicroStep)
                     check(stmt.executeUpdate() == 1) { "The task could not be restored. Try Undo again." }
                     if (restoreNextAction) hasNextAction = true
                 }
@@ -1680,12 +1680,6 @@ class AnchorDesktopDatabase(
                 executeTransaction { conn ->
                     conn.createStatement().use { stmt ->
                         stmt.execute("DELETE FROM tasks;")
-                        stmt.execute(
-                            """
-                            INSERT INTO tasks (title, notes, durationMinutes, difficulty, isCompleted, isNextAction, createdAtMillis, sortOrder)
-                            VALUES ('Anchor on your next milestone', 'Welcome to your fresh slate! Press space or click Start to begin.', 25, 'EASY', 0, 1, ${System.currentTimeMillis()}, 0);
-                            """.trimIndent(),
-                        )
                     }
                 }
                 refreshTasks()
@@ -1904,12 +1898,6 @@ class AnchorDesktopDatabase(
                             WHERE id = 1;
                             """.trimIndent(),
                         )
-                        stmt.execute(
-                            """
-                            INSERT INTO tasks (title, notes, durationMinutes, difficulty, isCompleted, isNextAction, createdAtMillis, sortOrder)
-                            VALUES ('Anchor on your next milestone', 'Welcome to your fresh slate! Press space or click Start to begin.', 25, 'EASY', 0, 1, ${System.currentTimeMillis()}, 0);
-                            """.trimIndent(),
-                        )
                     }
                 }
                 refreshAllSync()
@@ -1984,8 +1972,8 @@ class AnchorDesktopDatabase(
                     }
                     conn.prepareStatement(
                         """
-                        INSERT INTO tasks (title, notes, durationMinutes, difficulty, isCompleted, isNextAction, createdAtMillis, sortOrder)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                        INSERT INTO tasks (title, notes, durationMinutes, difficulty, isCompleted, isNextAction, createdAtMillis, sortOrder, isMicroStep)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
                         """.trimIndent(),
                     ).use { stmt ->
                         for (el in tasksArray) {
@@ -1999,6 +1987,7 @@ class AnchorDesktopDatabase(
                             stmt.setInt(6, if (obj["isNextAction"]?.jsonPrimitive?.booleanOrNull == true) 1 else 0)
                             stmt.setLong(7, obj["createdAtMillis"]?.jsonPrimitive?.longOrNull ?: System.currentTimeMillis())
                             stmt.setInt(8, obj["sortOrder"]?.jsonPrimitive?.intOrNull ?: 0)
+                            stmt.setBoolean(9, obj["isMicroStep"]?.jsonPrimitive?.booleanOrNull == true)
                             stmt.executeUpdate()
                             importedCount++
                         }

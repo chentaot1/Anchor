@@ -22,7 +22,7 @@ internal object DesktopBackupSnapshot {
         "fun_links" to "SELECT * FROM fun_links ORDER BY sortOrder ASC, id ASC",
         "harbor_stats" to "SELECT totalSessions, totalMinutes, streakDays, last_focus_logical_date FROM harbor_stats WHERE id = 1",
     )
-    private val booleanColumns = setOf("isCompleted", "isNextAction", "enabled", "completed")
+    private val booleanColumns = setOf("isCompleted", "isNextAction", "isMicroStep", "enabled", "completed")
 
     fun read(connection: Connection, afterSectionRead: (String) -> Unit = {}): String {
         check(connection.autoCommit) { "Backup needs its own database connection." }

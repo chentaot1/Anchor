@@ -109,7 +109,8 @@ internal class DesktopAirlockSession(
         val preview = _state.value.preview ?: return false
         if (isSaving || preview.key != key || (anchorIndex != null && anchorIndex !in preview.items.indices)) return false
         if (!scope.isActive || !runCatching(allowed).getOrDefault(false)) return unavailable()
-        val tasks = preview.items.map { DesktopAirlockTask(it, if (preview.mode == DesktopAirlockMode.STEPS) 5 else 15) } +
+        val areSteps = preview.mode == DesktopAirlockMode.STEPS
+        val tasks = preview.items.map { DesktopAirlockTask(it, if (areSteps) 5 else 15, isMicroStep = areSteps) } +
             preview.secondaryTasks.map { DesktopAirlockTask(it, 15) }
         val request = DesktopAirlockSave(preview.key, tasks, anchorIndex)
         invalidate() // Freeze the visible payload and its retry identity before persistence starts.

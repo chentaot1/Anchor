@@ -6,4 +6,5 @@ internal data class DesktopMilestoneStepSave(
     val sourceTitle: String,
     val steps: List<String>,
     val startFirst: Boolean,
+    val sourceNotes: String? = null,
 )

@@ -83,7 +83,9 @@ internal class DesktopMilestoneSteps(
             _state.value = _state.value.copy(feedback = "Wait for the current operation to finish, then try saving these steps again.", isError = true)
             return false
         }
-        val request = DesktopMilestoneStepSave(preview.key, preview.sourceId, preview.sourceTitle, preview.steps.toList(), startFirst)
+        val request = DesktopMilestoneStepSave(
+            preview.key, preview.sourceId, preview.sourceTitle, preview.steps.toList(), startFirst, preview.sourceNotes,
+        )
         invalidate()
         val id = ++nextActionId
         actionId = id

@@ -101,7 +101,7 @@ class AnchorDesktopDatabaseTest {
     }
 
     @Test
-    fun testInitializationAndSeedData() =
+    fun freshProfilesAndRestartsAfterClearingTasksKeepAnEmptyPlan() =
         runBlocking {
             db.initialize()
 
@@ -110,8 +110,12 @@ class AnchorDesktopDatabaseTest {
             assertTrue(db.courses.value.isEmpty())
             assertTrue(db.syllabusItems.value.isEmpty())
             assertTrue(db.classSchedules.value.isEmpty())
-            assertEquals(1, db.tasks.value.size)
+            assertTrue(db.tasks.value.isEmpty())
+            db.insertTask("A real milestone")
+            db.clearAllTasks()
+            assertTrue(db.tasks.value.isEmpty())
             db.initialize()
+            assertTrue(db.tasks.value.isEmpty())
             assertTrue(db.courses.value.isEmpty())
             assertTrue(db.classSchedules.value.isEmpty())
             assertTrue(db.blockRules.value.isEmpty())
@@ -174,6 +178,7 @@ class AnchorDesktopDatabaseTest {
     @Test
     fun undoConflictRollsBackTheWholeBatchWithoutOverwritingExistingTasks() = runBlocking {
         db.initialize()
+        db.insertTask("Existing task")
         db.insertTask("Deleted first", 25)
         val deletedTask = db.tasks.value.first { it.title == "Deleted first" }
         val deleted = db.deleteTask(deletedTask.id)
@@ -188,6 +193,7 @@ class AnchorDesktopDatabaseTest {
     @Test
     fun taskCompletionIsIdempotentForAnAlreadyCompletedFocusTask() = runBlocking {
         db.initialize()
+        db.insertTask("Complete this task")
         val task = db.tasks.value.first()
         db.setTaskCompleted(task.id, true)
         db.setTaskCompleted(task.id, true)

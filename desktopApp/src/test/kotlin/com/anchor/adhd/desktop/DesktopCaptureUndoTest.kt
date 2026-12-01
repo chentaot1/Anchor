@@ -20,6 +20,7 @@ class DesktopCaptureUndoTest {
         file = temporary.newFile("capture-undo.db")
         db = AnchorDesktopDatabase(CoroutineScope(Dispatchers.Unconfined), customDbFile = file)
         db.initialize()
+        db.insertTask("Other milestone")
     }
 
     @Test fun undoRestoresTheCaptureIdentitySoAnOriginalRetryReusesTheExactTask() = runBlocking {

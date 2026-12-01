@@ -1,12 +1,20 @@
 package com.anchor.adhd.desktop
 
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -17,6 +25,7 @@ import com.anchor.adhd.desktop.ai.DesktopAiEngine
 import com.anchor.adhd.desktop.ai.LlamaServerStatus
 import com.anchor.adhd.desktop.prefs.DesktopUserPreferences
 import com.anchor.adhd.desktop.theme.AnchorTheme
+import com.anchor.adhd.desktop.ui.CAPTAIN_STEP_LIST_TAG
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Image
 import java.io.File
@@ -30,21 +39,31 @@ object DesktopWalkthrough {
     @JvmStatic
     fun main(args: Array<String>) {
         val artifacts = File(args[1]).apply { mkdirs() }
+        val viewport = args[2]
+        val report = artifacts.resolve("summary.md")
+        report.writeText("## Anchor walkthrough · $viewport\n\n")
         thread(name = "walkthrough-watchdog", isDaemon = true) {
             Thread.sleep(120_000)
             val stacks = Thread.getAllStackTraces().entries.joinToString("\n\n") { (thread, stack) ->
                 "${thread.name} (${thread.state})\n" + stack.joinToString("\n")
             }
             artifacts.resolve("threads.txt").writeText(stacks)
+            report.appendText("\n**Failed** · Walkthrough timed out. Thread stacks are in the artifact.\n")
             System.err.println("Walkthrough timed out. Thread stacks were saved.")
             exitProcess(1)
         }
-        val result = runCatching { walkthrough(File(args[0]).canonicalFile, artifacts) }
-        result.exceptionOrNull()?.printStackTrace()
+        val result = runCatching { walkthrough(File(args[0]).canonicalFile, artifacts, viewport) }
+        val failure = result.exceptionOrNull()
+        if (failure != null) {
+            report.appendText("\n**Failed** · See the failure screen, semantics and logs.\n")
+            failure.printStackTrace()
+        } else {
+            report.appendText("\n**Passed** · First launch, task capture, delete and undo, Captain, focus lifecycle and checklist continuity.\n")
+        }
         exitProcess(if (result.isSuccess) 0 else 1)
     }
 
-    private fun walkthrough(profile: File, artifacts: File) {
+    private fun walkthrough(profile: File, artifacts: File, viewport: String) {
         check(profile.name.startsWith("anchor-walkthrough-") && profile.list().orEmpty().isEmpty())
         check(listOf(System.getenv("APPDATA"), System.getenv("LOCALAPPDATA"), System.getProperty("user.home"))
             .all { it != null && File(it).canonicalFile == profile })
@@ -58,9 +77,14 @@ object DesktopWalkthrough {
         }
         val remote = "Replace the dead batteries in the living room TV remote"
         val phone = "Compare two cell phone plans for my family"
+        val (width, height) = when (viewport) {
+            "wide" -> 1440 to 1000
+            "compact" -> 740 to 680
+            else -> error("Unknown walkthrough viewport: $viewport")
+        }
         try {
             println("Mounting the production Compose app offscreen.")
-            runDesktopComposeUiTest(width = 1440, height = 1000) {
+            runDesktopComposeUiTest(width = width, height = height) {
                 // The full app always has countdown and statistics work scheduled.
                 // Advance one frame at a time instead of asking Compose to run until idle.
                 mainClock.autoAdvance = false
@@ -68,6 +92,8 @@ object DesktopWalkthrough {
                     setContent {
                         AnchorTheme(reducedMotion = true) { DesktopAnchorApp(prefs = preferences) }
                     }
+                    check(!textExists("Anchor on your next milestone")) { "A fresh profile is showing a demo task as the next action" }
+                    saveFrame(artifacts, "00-first-launch")
                 }
                 try {
                     println("Waiting for offline Captain.")
@@ -81,21 +107,60 @@ object DesktopWalkthrough {
                     captureTask(phone)
                     saveFrame(artifacts, "01-home")
                     println("Opening each task’s Captain steps in Plan.")
-                    onNodeWithText("Plan").performClick()
-                    openSteps(remote)
-                    check(textExists("old batteries", substring = true)) { "Remote steps lacked a battery action" }
+                    navigate("Plan")
+                    val deleteRemote = hasContentDescription("Delete $remote")
+                    awaitFrame("captured tasks in Plan") { onAllNodes(deleteRemote).fetchSemanticsNodes().isNotEmpty() }
+                    onNode(deleteRemote).performClick()
+                    awaitFrame("task deleted") { !textExists(remote) && textExists("Undo") }
+                    onNodeWithText("Undo").performClick()
+                    awaitFrame("deleted task restored") { textExists(remote) }
+                    val remoteSteps = openSteps(remote)
+                    check(remoteSteps.any { it.contains("batter", ignoreCase = true) }) { "Remote steps lacked a battery action" }
                     saveFrame(artifacts, "02-remote-steps")
-                    openSteps(phone)
-                    check(textExists("compare", substring = true)) { "Phone plan steps lacked a comparison" }
-                    check(!textExists("Open the instructions or materials for", substring = true)) { "Generic steps appeared" }
+                    val phoneSteps = openSteps(phone)
+                    check(phoneSteps != remoteSteps && phoneSteps.any { it.contains("plan", ignoreCase = true) }) {
+                        "The phone task did not receive a distinct breakdown"
+                    }
+                    check((remoteSteps + phoneSteps).none { it.startsWith("Open the instructions or materials for") }) {
+                        "Generic steps appeared"
+                    }
                     saveFrame(artifacts, "03-phone-plan-steps")
                     println("Starting and pausing focus from a generated step.")
                     onNodeWithText("Start step 1 now").performClick()
-                    awaitFrame("focus started") { textExists("Pause focus") }
+                    awaitFrame("focus started for the selected step") { textExists("Pause focus") && textExists(phoneSteps.first()) }
+                    check(!textExists("Write one sentence about what finished looks like", substring = true)) {
+                        "Focus generated a generic substep for the chosen Captain step"
+                    }
+                    check(!textExists("Focus steps") && !textExists("5-minute micro-steps")) {
+                        "Focus attempted to break the chosen Captain step down again"
+                    }
                     saveFrame(artifacts, "04-focus")
                     onNodeWithText("Pause focus").performClick()
                     awaitFrame("focus paused") { textExists("Resume focus") }
-                    println("Walkthrough passed: captured two tasks, generated distinct Captain steps, and started and paused focus.")
+                    navigate("Plan")
+                    awaitFrame("Plan visible") { textExists(remote) }
+                    navigate("Focus")
+                    awaitFrame("paused focus restored") { textExists("Resume focus") }
+                    onNodeWithText("Resume focus").performClick()
+                    awaitFrame("focus resumed") { textExists("Pause focus") }
+                    onNodeWithText("End early").performClick()
+                    awaitFrame("focus ended") { textExists("Start focus") }
+
+                    navigate("Plan")
+                    val makeRemoteNext = hasContentDescription("Make $remote the next action")
+                    awaitFrame("regular task available") { onAllNodes(makeRemoteNext).fetchSemanticsNodes().isNotEmpty() }
+                    onNode(makeRemoteNext).performClick()
+                    navigate("Focus")
+                    awaitFrame("selected task in Focus") { textExists(remote) && textExists("Focus steps") }
+                    awaitFrame("checklist available") { onAllNodes(isToggleable()).fetchSemanticsNodes().isNotEmpty() }
+                    onAllNodes(isToggleable())[0].performClick()
+                    awaitFrame("checklist item checked") { onAllNodes(isOn()).fetchSemanticsNodes().isNotEmpty() }
+                    navigate("Home")
+                    awaitFrame("Home visible") { textExists("Add a task…") }
+                    navigate("Focus")
+                    awaitFrame("checklist kept after navigation") { onAllNodes(isOn()).fetchSemanticsNodes().isNotEmpty() }
+                    saveFrame(artifacts, "05-checklist-restored")
+                    println("Walkthrough passed in $viewport: first launch, task capture, delete and undo, Captain, focus lifecycle, and checklist continuity.")
                 } catch (failure: Throwable) {
                     runCatching { saveFrame(artifacts, "failure") }
                     runCatching { artifacts.resolve("semantics.txt").writeText(onRoot().printToString()) }
@@ -118,11 +183,20 @@ object DesktopWalkthrough {
         awaitFrame("task saved") { textExists("Add a task…") }
     }
 
-    private fun ComposeUiTest.openSteps(title: String) {
+    private fun SemanticsNodeInteractionsProvider.navigate(label: String) {
+        onNode(hasClickAction() and (hasText(label) or hasContentDescription(label))).performClick()
+    }
+
+    private fun ComposeUiTest.openSteps(title: String): List<String> {
         val action = hasContentDescription("Break down $title with Captain")
         awaitFrame("task in Plan") { onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
         onNode(action).performClick()
         awaitFrame("Captain steps", 40_000) { textExists("Tailored steps") }
+        return onAllNodes(hasAnyAncestor(hasTestTag(CAPTAIN_STEP_LIST_TAG))).fetchSemanticsNodes()
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+            .map { it.text }
+            .filterNot { it.matches(Regex("\\d+\\.")) }
+            .also { check(it.isNotEmpty()) { "No visible Captain steps for $title" } }
     }
 
     private fun ComposeUiTest.awaitFrame(stage: String, timeoutMillis: Long = 10_000, condition: () -> Boolean) {

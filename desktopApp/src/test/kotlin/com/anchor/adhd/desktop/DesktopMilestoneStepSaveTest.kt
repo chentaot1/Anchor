@@ -22,7 +22,8 @@ class DesktopMilestoneStepSaveTest {
         file = temporary.newFile("milestones.db")
         db = AnchorDesktopDatabase(CoroutineScope(Dispatchers.Unconfined), customDbFile = file)
         db.initialize()
-        source = db.tasks.value.first()
+        db.insertTask("Source milestone")
+        source = db.tasks.value.single()
     }
     private fun request(start: Boolean = false, steps: List<String> = listOf("First fixture", "Second fixture", "Fifth fixture")) =
         DesktopMilestoneStepSave(UUID.randomUUID().toString(), source.id, source.title, steps, start)
@@ -39,7 +40,7 @@ class DesktopMilestoneStepSaveTest {
         assertNull(db.saveMilestoneSteps(request))
         assertEquals(initial.size + 3, count("tasks"))
         assertEquals(3, count("task_captures"))
-        assertTrue(db.tasks.value.filter { it.title.endsWith("fixture") }.all { it.durationMinutes == 5 })
+        assertTrue(db.tasks.value.filter { it.title.endsWith("fixture") }.all { it.durationMinutes == 5 && it.isMicroStep })
     }
 
     @Test fun startFirstSelectsTheCapturedOccurrenceAndAlternateActionsReuseIt() = runBlocking {
@@ -50,6 +51,8 @@ class DesktopMilestoneStepSaveTest {
         val selected = db.saveMilestoneSteps(request)!!
         assertNotEquals(old.id, selected.id)
         assertEquals(5, selected.durationMinutes)
+        assertTrue(selected.isMicroStep)
+        assertFalse(old.isMicroStep)
         assertTrue(selected.isNextAction)
         assertEquals(initial + 1, count("tasks"))
         assertEquals(1, count("task_captures"))
@@ -61,6 +64,24 @@ class DesktopMilestoneStepSaveTest {
         assertEquals(selected.id, db.tasks.value.single { it.isNextAction }.id)
         assertEquals(3, db.tasks.value.count { it.title == "Same fixture" })
         assertEquals(90, db.tasks.value.single { it.id == old.id }.durationMinutes)
+    }
+
+    @Test fun savedStepKeepsItsIdentityThroughUndoAndBackupRestore() = runBlocking {
+        val selected = db.saveMilestoneSteps(request(start = true))!!
+        val deletion = db.deleteTask(selected.id)
+        db.restoreDeletedTasks(deletion)
+        assertTrue(db.tasks.value.single { it.id == selected.id }.isMicroStep)
+        val backup = db.exportDataJson()
+        db.importDataJson(backup, replaceExisting = true)
+        assertTrue(db.tasks.value.single { it.title == selected.title }.isMicroStep)
+        assertFalse(db.tasks.value.single { it.title == source.title }.isMicroStep)
+    }
+
+    @Test fun previewCannotBeSavedAfterItsSourceNotesChange() = runBlocking {
+        val stale = request().copy(sourceNotes = source.notes)
+        sql("UPDATE tasks SET notes='Revised requirements' WHERE id=${source.id}")
+        expectFailure { db.saveMilestoneSteps(stale) }
+        assertEquals(0, count("task_captures"))
     }
 
     @Test fun failedNowSelectionRollsBackFirstStepAndExistingNowTask() = runBlocking {

@@ -48,7 +48,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -84,6 +86,38 @@ internal fun computeDesktopFocusProgress(
     return ((totalSeconds - remainingSeconds.coerceAtLeast(0)).toFloat() / totalSeconds).coerceIn(0f, 1f)
 }
 
+internal class DesktopFocusChecklist(quickSteps: List<String>) {
+    val steps = mutableStateListOf<Pair<String, Boolean>>().apply {
+        addAll(quickSteps.map { it to false })
+    }
+    var isTailored by mutableStateOf(false)
+        private set
+    var isPreparing by mutableStateOf(false)
+        private set
+
+    suspend fun refine(task: DesktopTask) {
+        if (isTailored || steps.any { it.second }) return
+        isPreparing = true
+        try {
+            val tailored = DesktopAiEngine.generateTailoredSteps(task.title, task.notes) ?: return
+            if (steps.none { it.second }) {
+                steps.clear()
+                steps.addAll(tailored.map { it to false })
+                isTailored = true
+            }
+        } finally {
+            isPreparing = false
+        }
+    }
+}
+
+@Composable
+internal fun rememberDesktopFocusChecklist(task: DesktopTask?): DesktopFocusChecklist =
+    remember(task?.id, task?.title, task?.notes, task?.isMicroStep) {
+        val starterSteps = task?.takeUnless { it.isMicroStep }?.let { DesktopAiEngine.generateMicroSteps(it.title) }
+        DesktopFocusChecklist(starterSteps.orEmpty())
+    }
+
 /**
  * Dedicated Full-Screen Focus Mode with Living Tide Circular Chronometer.
  * Features live countdown, physical micro-step checklist, duration steppers,
@@ -91,7 +125,7 @@ internal fun computeDesktopFocusProgress(
  */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun DesktopFocusScreen(
+internal fun DesktopFocusScreen(
     currentTask: DesktopTask?,
     isFocusActive: Boolean,
     remainingSeconds: Int,
@@ -115,6 +149,7 @@ fun DesktopFocusScreen(
     onToggleFloatingIsland: (() -> Unit)? = null,
     onBreakDownWithCaptain: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    checklist: DesktopFocusChecklist = rememberDesktopFocusChecklist(currentTask),
 ) {
     val tokens = LocalAnchorTokens.current
     val captainLabelColor = if (tokens.isDark) tokens.captain else tokens.captainInk
@@ -123,29 +158,13 @@ fun DesktopFocusScreen(
     val engineStatus by DesktopAiEngine.engineStatus.collectAsState()
     val isModelReady = engineStatus is LlamaServerStatus.Ready
 
-    // Micro-steps with instant heuristic fallback and background async Captain refinement
-    val microSteps =
-        remember(currentTask?.title) {
-            val steps = mutableStateListOf<Pair<String, Boolean>>()
-            if (currentTask != null) {
-                val generated = DesktopAiEngine.generateMicroSteps(currentTask.title)
-                steps.addAll(generated.map { it to false })
-            }
-            steps
-        }
-
-    LaunchedEffect(currentTask?.title, isModelReady) {
-        val taskTitle = currentTask?.title
-        if (!taskTitle.isNullOrBlank() && isModelReady) {
-            val aiSteps = DesktopAiEngine.generateMicroStepsAsync(taskTitle)
-            if (aiSteps.isNotEmpty()) {
-                val currentStrings = microSteps.map { it.first }
-                if (aiSteps != currentStrings && microSteps.none { it.second }) {
-                    // Only update if user hasn't already checked off any steps
-                    microSteps.clear()
-                    microSteps.addAll(aiSteps.map { it to false })
-                }
-            }
+    val showStepsPanel = isWorkPhase && currentTask?.isMicroStep != true
+    val microSteps = checklist.steps
+    LaunchedEffect(checklist, isModelReady, showStepsPanel) {
+        if (currentTask != null && isModelReady && showStepsPanel &&
+            DesktopAiEngine.canTailorTask(currentTask.title, currentTask.notes)
+        ) {
+            checklist.refine(currentTask)
         }
     }
 
@@ -180,6 +199,7 @@ fun DesktopFocusScreen(
 
     DesktopFocusPanels(
         modifier = modifier,
+        showSteps = showStepsPanel,
         timerPanel = { panelModifier, scrollable, minimumHeight, canvasSize ->
             FocusPanelColumn(
                 modifier = panelModifier,
@@ -423,7 +443,7 @@ fun DesktopFocusScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     AnchorSectionHeader(
-                        title = "5-minute micro-steps",
+                        title = "Focus steps",
                         trailingLabel =
                             if (microSteps.isNotEmpty()) {
                                 "$completedCount/${microSteps.size}"
@@ -432,43 +452,23 @@ fun DesktopFocusScreen(
                             },
                     )
 
-                    if (isModelReady) {
-                        Surface(
-                            shape = RoundedCornerShape(AnchorSpacing.radiusPill),
-                            color = tokens.captainSoft,
-                            border = null,
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = tokens.captain,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Text(
-                                    text = "Harbor Captain ready",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = captainLabelColor,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-
                     if (microSteps.isEmpty()) {
                         HarborEmptyState(
                             title = "No micro-steps yet",
-                            message = "Add or select a task to generate calm 5-minute starter steps.",
+                            message = "Add or select a task to see its first steps.",
                             actionLabel = if (onBreakDownWithCaptain != null) "Ask Captain" else null,
                             onAction = onBreakDownWithCaptain?.let { action -> { action("") } },
                         )
                     } else {
+                        Text(
+                            text = when {
+                                checklist.isPreparing -> "Preparing tailored steps…"
+                                checklist.isTailored -> "Tailored steps"
+                                else -> "Quick starters"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.muted,
+                        )
                         Column(modifier = Modifier.fillMaxWidth()) {
                             microSteps.indices.forEach { index ->
                                 val (step, checked) = microSteps[index]
@@ -646,6 +646,7 @@ private fun launchOnTogetherBodyDouble() {
 @Composable
 private fun DesktopFocusPanels(
     modifier: Modifier,
+    showSteps: Boolean,
     timerPanel: @Composable (Modifier, Boolean, Dp, Dp) -> Unit,
     stepsPanel: @Composable (Modifier, Boolean, Dp) -> Unit,
 ) {
@@ -668,7 +669,7 @@ private fun DesktopFocusPanels(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 timerPanel(Modifier.weight(1.12f).fillMaxHeight(), true, minimumHeight, canvasSize)
-                stepsPanel(Modifier.weight(0.88f).fillMaxHeight(), true, minimumHeight)
+                if (showSteps) stepsPanel(Modifier.weight(0.88f).fillMaxHeight(), true, minimumHeight)
             }
         } else {
             val scroll = rememberScrollState()
@@ -678,7 +679,7 @@ private fun DesktopFocusPanels(
                     verticalArrangement = Arrangement.spacedBy(AnchorSpacing.sectionGap),
                 ) {
                     timerPanel(Modifier.fillMaxWidth(), false, 0.dp, canvasSize)
-                    stepsPanel(Modifier.fillMaxWidth(), false, 0.dp)
+                    if (showSteps) stepsPanel(Modifier.fillMaxWidth(), false, 0.dp)
                 }
                 VerticalScrollbar(
                     adapter = rememberScrollbarAdapter(scroll),

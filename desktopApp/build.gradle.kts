@@ -153,8 +153,10 @@ tasks.register<JavaExec>("runDesktopWalkthrough") {
     mainClass.set("com.anchor.adhd.desktop.DesktopWalkthrough")
     timeout.set(Duration.ofMinutes(3))
     val assets = layout.buildDirectory.dir("captain-distribution/windows-x64")
-    val artifacts = layout.buildDirectory.dir("desktop-walkthrough")
+    val viewport = providers.gradleProperty("anchorWalkthroughViewport").getOrElse("wide")
+    val artifacts = layout.buildDirectory.dir("desktop-walkthrough/$viewport")
     doFirst {
+        check(viewport in setOf("wide", "compact")) { "Unknown walkthrough viewport: $viewport" }
         val runtime = assets.get().asFile
         check(runtime.resolve("captain/captain.gguf").isFile && runtime.resolve("captain/llama-server.exe").isFile) {
             "Run python tools/stage_windows_captain.py before the walkthrough."
@@ -165,6 +167,6 @@ tasks.register<JavaExec>("runDesktopWalkthrough") {
         systemProperty("user.home", profile.absolutePath)
         systemProperty("java.awt.headless", "true")
         systemProperty("compose.application.resources.dir", runtime.absolutePath)
-        setArgs(listOf(profile.absolutePath, artifacts.get().asFile.absolutePath))
+        setArgs(listOf(profile.absolutePath, artifacts.get().asFile.absolutePath, viewport))
     }
 }

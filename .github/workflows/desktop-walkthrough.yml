@@ -8,8 +8,13 @@ permissions:
 
 jobs:
   walkthrough:
+    name: Walkthrough (${{ matrix.viewport }})
     runs-on: windows-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [wide, compact]
     steps:
       - uses: actions/checkout@v4
 
@@ -28,12 +33,21 @@ jobs:
         run: python tools/stage_windows_captain.py
 
       - name: Use Anchor offscreen
-        run: .\gradlew.bat :desktopApp:runDesktopWalkthrough --stacktrace
+        run: .\gradlew.bat :desktopApp:runDesktopWalkthrough -PanchorWalkthroughViewport=${{ matrix.viewport }} --stacktrace
+
+      - name: Publish walkthrough results
+        if: always()
+        shell: pwsh
+        run: |
+          $report = 'desktopApp/build/desktop-walkthrough/${{ matrix.viewport }}/summary.md'
+          if (Test-Path -LiteralPath $report) {
+            Get-Content -LiteralPath $report | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          }
 
       - name: Upload walkthrough screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: anchor-windows-walkthrough
-          path: desktopApp/build/desktop-walkthrough
+          name: anchor-windows-walkthrough-${{ matrix.viewport }}
+          path: desktopApp/build/desktop-walkthrough/${{ matrix.viewport }}
           if-no-files-found: ignore

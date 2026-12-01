@@ -1,4 +1,5 @@
 import java.nio.file.Files
+import java.time.Duration
 
 plugins {
     kotlin("jvm")
@@ -150,6 +151,7 @@ tasks.register<JavaExec>("runDesktopWalkthrough") {
     dependsOn(tasks.testClasses)
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.anchor.adhd.desktop.DesktopWalkthrough")
+    timeout.set(Duration.ofMinutes(3))
     val assets = layout.buildDirectory.dir("captain-distribution/windows-x64")
     val artifacts = layout.buildDirectory.dir("desktop-walkthrough")
     doFirst {

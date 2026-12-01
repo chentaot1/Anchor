@@ -21,18 +21,35 @@ import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Image
 import java.io.File
 import java.net.ServerSocket
+import kotlin.concurrent.thread
+import kotlin.system.exitProcess
 
 /** Exercises production Compose screens and storage without opening an operating-system window. */
 @OptIn(ExperimentalTestApi::class)
 object DesktopWalkthrough {
     @JvmStatic
     fun main(args: Array<String>) {
-        val profile = File(args[0]).canonicalFile
         val artifacts = File(args[1]).apply { mkdirs() }
+        thread(name = "walkthrough-watchdog", isDaemon = true) {
+            Thread.sleep(120_000)
+            val stacks = Thread.getAllStackTraces().entries.joinToString("\n\n") { (thread, stack) ->
+                "${thread.name} (${thread.state})\n" + stack.joinToString("\n")
+            }
+            artifacts.resolve("threads.txt").writeText(stacks)
+            System.err.println("Walkthrough timed out. Thread stacks were saved.")
+            exitProcess(1)
+        }
+        val result = runCatching { walkthrough(File(args[0]).canonicalFile, artifacts) }
+        result.exceptionOrNull()?.printStackTrace()
+        exitProcess(if (result.isSuccess) 0 else 1)
+    }
+
+    private fun walkthrough(profile: File, artifacts: File) {
         check(profile.name.startsWith("anchor-walkthrough-") && profile.list().orEmpty().isEmpty())
         check(listOf(System.getenv("APPDATA"), System.getenv("LOCALAPPDATA"), System.getProperty("user.home"))
             .all { it != null && File(it).canonicalFile == profile })
 
+        println("Preparing the disposable Anchor profile.")
         val preferences = DesktopUserPreferences()
         runBlocking {
             preferences.setStandingShieldEnabled(false)
@@ -42,19 +59,23 @@ object DesktopWalkthrough {
         val remote = "Replace the dead batteries in the living room TV remote"
         val phone = "Compare two cell phone plans for my family"
         try {
+            println("Mounting the production Compose app offscreen.")
             runDesktopComposeUiTest(width = 1440, height = 1000) {
                 setContent {
                     AnchorTheme(reducedMotion = true) { DesktopAnchorApp(prefs = preferences) }
                 }
                 try {
+                    println("Waiting for offline Captain.")
                     waitUntil(timeoutMillis = 60_000) {
                         val status = DesktopAiEngine.engineStatus.value
                         check(status !is LlamaServerStatus.Error) { status.toString() }
                         status is LlamaServerStatus.Ready
                     }
+                    println("Capturing two tasks on Home.")
                     captureTask(remote)
                     captureTask(phone)
                     saveFrame(artifacts, "01-home")
+                    println("Opening each task’s Captain steps in Plan.")
                     onNodeWithText("Plan").performClick()
                     onNodeWithContentDescription("Break down $remote with Captain").performClick()
                     waitUntil(timeoutMillis = 60_000) { textExists("Tailored steps") }
@@ -65,6 +86,7 @@ object DesktopWalkthrough {
                     check(textExists("compare", substring = true)) { "Phone plan steps lacked a comparison" }
                     check(!textExists("Open the instructions or materials for", substring = true)) { "Generic steps appeared" }
                     saveFrame(artifacts, "03-phone-plan-steps")
+                    println("Starting and pausing focus from a generated step.")
                     onNodeWithText("Start step 1 now").performClick()
                     waitUntil(timeoutMillis = 10_000) { textExists("Pause focus") }
                     saveFrame(artifacts, "04-focus")

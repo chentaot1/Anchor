@@ -5,10 +5,44 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DesktopAiEngineTest {
+    @Test
+    fun unfamiliarTasksGetAnHonestStarterInsteadOfFiveGenericInstructions() = runTest {
+        val shopping = DesktopAiEngine.generateMicroStepsAsync("Buy apples and oat milk")
+        assertFalse(DesktopAiEngine.canTailorTask("Buy apples and oat milk", ""))
+        assertTrue(DesktopAiEngine.canTailorTask("Buy apples and oat milk", "Stop at the grocery store after work"))
+        assertTrue(shopping.first().contains("apples and oat milk"))
+        assertTrue(shopping.any { it.contains("store", ignoreCase = true) })
+        val vague = DesktopAiEngine.generateMicroStepsAsync("x task")
+        assertTrue(vague.first().contains("what finished looks like"))
+        assertTrue(vague.size < 5)
+    }
+
+    @Test
+    fun modelPromptLetsCaptainChooseItsOwnFirstAction() {
+        val prompt = DesktopAiEngine.breakdownUserMessageFor("Buy apples and oat milk", "For Saturday breakfast")
+        assertTrue(prompt.contains("Buy apples and oat milk"))
+        assertTrue(prompt.contains("For Saturday breakfast"))
+        assertFalse(prompt.contains("Draft plan"))
+        assertFalse(prompt.contains("exactly"))
+        val rendered = DesktopAiEngine.formatChatPrompt("Write steps", prompt)
+        assertTrue(rendered.endsWith("<|im_start|>assistant\n"))
+        assertFalse(rendered.contains("<think>"))
+    }
+
+    @Test
+    fun tailoredBreakdownRejectsUnexpectedPurchasesAndMissingShoppingItems() {
+        val extraPurchase = """{"steps":["Buy a new phone","Compare coverage","Check monthly cost"]}"""
+        assertNull(DesktopAiEngine.parseTailoredBreakdown(extraPurchase, "Compare two cell phone plans"))
+        val shopping = """{"steps":["Check the fridge","Buy apples","Take the groceries home"]}"""
+        assertNull(DesktopAiEngine.parseTailoredBreakdown(shopping, "Buy apples and oat milk"))
+        assertNotNull(DesktopAiEngine.parseTailoredBreakdown(shopping.replace("Buy apples", "Buy apples and oat milk"), "Buy apples and oat milk"))
+    }
+
     @Test
     fun courseworkFallback_startsWithAssignmentInsteadOfRepeatingWholeTask() {
         val steps = DesktopAiEngine.generateMicroSteps("complete language course written assignments")

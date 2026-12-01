@@ -24,6 +24,15 @@ import java.time.Duration
 
 internal const val CAPTAIN_MODEL_FILENAME = "Supra2.5-Captain-Q8_0.gguf"
 
+internal object BundledCaptain {
+    fun model(): File? = file("captain.gguf")
+    fun runtime(): File? = file("llama-server.exe")
+    fun isBundledModel(file: File): Boolean = file == model()
+
+    private fun file(name: String): File? =
+        System.getProperty("compose.application.resources.dir")?.let { File(it, "captain/$name") }?.takeIf(File::isFile)
+}
+
 sealed interface LlamaServerStatus {
     data object Idle : LlamaServerStatus
 
@@ -104,6 +113,7 @@ class LlamaServerClient(
             if (f.exists() && f.isFile) return f
         }
 
+        BundledCaptain.runtime()?.let { return it }
         val userHome = System.getProperty("user.home")
         val downloadsDir = File(userHome, "Downloads")
         val appData = System.getenv("APPDATA") ?: "$userHome/AppData/Roaming"
@@ -144,6 +154,7 @@ class LlamaServerClient(
             if (f.exists() && f.isFile) return f
         }
 
+        BundledCaptain.model()?.let { return it }
         val userHome = System.getProperty("user.home")
         val downloadsDir = File(userHome, "Downloads")
         val appData = System.getenv("APPDATA") ?: "$userHome/AppData/Roaming"
@@ -180,7 +191,7 @@ class LlamaServerClient(
         scope.launch(Dispatchers.IO) {
             val binary = resolveBinary(binaryPath)
             if (binary == null) {
-                _status.value = LlamaServerStatus.Error("llama-server binary not found. Copied to %APPDATA%\\Anchor\\bin\\llama\\")
+                _status.value = LlamaServerStatus.Error("Captain’s runtime is missing. Install the current version of Anchor or choose a runtime in Settings.")
                 return@launch
             }
 

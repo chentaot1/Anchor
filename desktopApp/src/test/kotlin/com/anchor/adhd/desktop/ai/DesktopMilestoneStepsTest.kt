@@ -13,6 +13,43 @@ class DesktopMilestoneStepsTest {
     private fun task(id: Long = 1, title: String = "Write the outline") = DesktopTask(id = id, title = title)
     private fun DesktopMilestoneSteps.preview() = state.value.previews[state.value.expandedTaskId]!!
 
+    @Test fun reopeningATaskCanRefineItsCachedStarterAfterCaptainComesOnline() = runTest {
+        var ready = false
+        val session = DesktopMilestoneSteps(this, quick = { listOf("Quick starter") },
+            canRefine = { ready }, enrich = { listOf("Tailored starter") }) { null }
+        session.toggle(task())
+        assertEquals(listOf("Quick starter"), session.preview().steps)
+        ready = true
+        session.toggle(task())
+        session.toggle(task())
+        advanceUntilIdle()
+        assertEquals(listOf("Tailored starter"), session.preview().steps)
+        assertTrue(session.preview().isTailored)
+    }
+
+    @Test fun incompleteRefinementRetainsTheStarterAndOpeningWithNewNotesTriesAgain() = runTest {
+        val inputs = mutableListOf<String>()
+        val session = DesktopMilestoneSteps(
+            this,
+            quick = { listOf("Quick starter") },
+            canRefine = { true },
+            enrich = { task ->
+                inputs += task.notes
+                task.notes.takeIf(String::isNotBlank)?.let { listOf("Tailored to $it") }
+            },
+        ) { null }
+        session.toggle(task())
+        advanceUntilIdle()
+        assertFalse(session.preview().isTailored)
+        val previousKey = session.preview().key
+        session.toggle(task())
+        session.toggle(task().copy(notes = "bring the rubric"))
+        advanceUntilIdle()
+        assertEquals(listOf("", "bring the rubric"), inputs)
+        assertEquals(listOf("Tailored to bring the rubric"), session.preview().steps)
+        assertNotEquals(previousKey, session.preview().key)
+    }
+
     @Test fun failedSaveRetainsPreviewAndRetryIdentityAcrossCollapseAndReopen() = runTest {
         val requests = mutableListOf<DesktopMilestoneStepSave>()
         val session = DesktopMilestoneSteps(this, quick = { listOf("First", "Second") }, canRefine = { false }) {
@@ -63,7 +100,7 @@ class DesktopMilestoneStepsTest {
         val second = CompletableDeferred<List<String>>()
         val saved = mutableListOf<DesktopMilestoneStepSave>()
         val session = DesktopMilestoneSteps(this, quick = { listOf("Initial $it") }, canRefine = { true },
-            enrich = { title -> withContext(NonCancellable) { if (title == "First") first.await() else second.await() } }) { saved += it; null }
+            enrich = { task -> withContext(NonCancellable) { if (task.title == "First") first.await() else second.await() } }) { saved += it; null }
         session.toggle(task(1, "First")); runCurrent()
         session.toggle(task(2, "Second")); runCurrent()
         val preview = session.preview()

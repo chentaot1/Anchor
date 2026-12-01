@@ -13,11 +13,12 @@ python3 tools/verify_android_apk.py
 
 The Android debug APK is under `app/build/outputs/apk/debug/`. The default ABI is `arm64-v8a`. Use an ARM64 Android device for runtime and onboarding checks.
 
-On Windows, use PowerShell and JDK 17. MSI and EXE packaging also requires WiX v3 on `PATH`.
+On Windows, use PowerShell and JDK 17. MSI and EXE packaging also requires Python 3.11 or newer and WiX v3 on `PATH`.
 
 ```powershell
 .\gradlew.bat :shared:desktopTest :desktopApp:test
 .\gradlew.bat :desktopApp:run
+python tools/stage_windows_captain.py
 .\gradlew.bat :desktopApp:packageReleaseMsi :desktopApp:packageReleaseExe -PanchorDesktopVersion=1.0.0
 ```
 
@@ -25,7 +26,7 @@ The Windows installers are under `desktopApp/build/compose/binaries/main-release
 
 ## On-device models
 
-On Android, download Captain in onboarding or Settings → AI. On Windows, download the same GGUF and configure it with a compatible `llama-server.exe` in Settings → Local AI. [Download Captain · Supra Q8](https://github.com/chentaot1/Anchor/releases/download/android-v1.0.0/Supra2.5-Captain-Q8_0.gguf)
+On Android, set up offline chat from Captain or Settings. The Windows x64 installers bundle Captain’s runtime and model. To build a Windows installer locally, run `python tools/stage_windows_captain.py` with Python 3.11 or newer before packaging. The staging script verifies the upstream [llama.cpp runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b12843) and [Qwen model and license](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/9217f5db79a29953eb74d5343926648285ec7e67).
 
 Android and Windows include TinyBERT ONNX for offline task extraction and prioritization. Gradle downloads the bundle and checks its SHA-256 before packaging. To use an existing copy, pass `-PanchorTinyBertBundle=/path/to/anchor-tinybert-onnx.zip` to Gradle.
 

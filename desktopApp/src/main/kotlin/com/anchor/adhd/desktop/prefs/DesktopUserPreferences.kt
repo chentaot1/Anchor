@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.anchor.adhd.desktop.DesktopDurationLimits
+import com.anchor.adhd.desktop.ai.BundledCaptain
 import com.anchor.adhd.desktop.ai.CAPTAIN_MODEL_FILENAME
 import com.anchor.adhd.domain.AppearanceMode
 import kotlinx.coroutines.flow.Flow
@@ -85,12 +86,14 @@ class DesktopUserPreferences internal constructor(private val dataStoreOverride:
     }
 
     fun getDefaultBinaryPath(): String {
+        BundledCaptain.runtime()?.let { return it.absolutePath }
         val appData = System.getenv("APPDATA") ?: (System.getProperty("user.home") + "/AppData/Roaming")
         val appDataBin = File(appData, "Anchor/bin/llama/llama-server.exe")
         return if (appDataBin.exists()) appDataBin.absolutePath else "desktopApp/bin/llama/llama-server.exe"
     }
 
     fun getDefaultModelPath(): String {
+        BundledCaptain.model()?.let { return it.absolutePath }
         val userHome = System.getProperty("user.home")
         val downloadsDir = File(userHome, "Downloads")
         val appData = System.getenv("APPDATA") ?: "$userHome/AppData/Roaming"
@@ -251,6 +254,7 @@ class DesktopUserPreferences internal constructor(private val dataStoreOverride:
 
     fun getDiscoveredModels(): List<File> {
         val candidates = mutableListOf<File>()
+        BundledCaptain.model()?.let(candidates::add)
         val downloads = File(System.getProperty("user.home"), "Downloads")
         if (downloads.exists() && downloads.isDirectory) {
             downloads.listFiles { f -> f.isFile && f.extension.equals("gguf", ignoreCase = true) }?.let {
@@ -265,7 +269,8 @@ class DesktopUserPreferences internal constructor(private val dataStoreOverride:
             }
         }
         return candidates.distinctBy { it.absolutePath }.sortedWith(
-            compareByDescending<File> { it.name.contains("Fable5-Thinking-Q8_0", ignoreCase = true) }
+            compareByDescending<File>(BundledCaptain::isBundledModel)
+                .thenByDescending { it.name.contains("Fable5-Thinking-Q8_0", ignoreCase = true) }
                 .thenByDescending { it.name.contains("Ling-3.0", ignoreCase = true) }
                 .thenByDescending { it.lastModified() }
         )

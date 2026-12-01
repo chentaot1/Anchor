@@ -734,16 +734,17 @@ private fun CaptainMicroStepsWell(
     ) {
         AnchorSectionHeader(
             title = "Captain micro-steps",
-            trailingLabel = "5-minute starters",
+            trailingLabel = if (preview?.isTailored == true) "Tailored steps" else "Quick starters",
         )
 
-        if (steps.isEmpty() && isLoading) {
+        if (isLoading) {
             Text(
-                text = "Preparing calm starter actions…",
+                text = "Preparing tailored steps…",
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.ink2,
             )
-        } else {
+        }
+        if (steps.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 steps.forEachIndexed { index, step ->
                     Row(

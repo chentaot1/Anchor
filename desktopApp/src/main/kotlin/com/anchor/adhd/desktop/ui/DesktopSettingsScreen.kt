@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.anchor.adhd.desktop.DesktopDurationLimits
 import com.anchor.adhd.desktop.ai.CAPTAIN_MODEL_FILENAME
+import com.anchor.adhd.desktop.ai.BundledCaptain
 import com.anchor.adhd.desktop.ai.DesktopAiEngine
 import com.anchor.adhd.desktop.ai.InferenceBenchmarkResult
 import com.anchor.adhd.desktop.ai.LlamaServerStatus
@@ -477,7 +478,11 @@ internal fun DesktopSettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (modelFile.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true)) "Captain" else aiModelPath,
+                                    text = when {
+                                        BundledCaptain.isBundledModel(modelFile) -> "Captain"
+                                        modelFile.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true) -> "Captain (previous version)"
+                                        else -> aiModelPath
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     fontFamily = FontFamily.Monospace,
                                     color = tokens.ink2,
@@ -576,7 +581,11 @@ internal fun DesktopSettingsScreen(
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Text(
-                                                text = if (file.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true)) "Captain" else file.name,
+                                                text = when {
+                                                    BundledCaptain.isBundledModel(file) -> "Captain"
+                                                    file.name.equals(CAPTAIN_MODEL_FILENAME, ignoreCase = true) -> "Captain (previous version)"
+                                                    else -> file.name
+                                                },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                                 color = if (isSelected) tokens.ink else tokens.ink2,

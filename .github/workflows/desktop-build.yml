@@ -58,6 +58,14 @@ jobs:
           if (-not $light) { throw "WiX light.exe was not found after install" }
           Write-Host $light.Source
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Stage Captain
+        run: python tools/stage_windows_captain.py
+
       - name: Build installers
         shell: bash
         run: ./gradlew :desktopApp:packageReleaseMsi :desktopApp:packageReleaseExe "-PanchorDesktopVersion=${GITHUB_REF_NAME#desktop-v}" --stacktrace

@@ -57,6 +57,7 @@ compose.desktop {
             isEnabled.set(false)
         }
         nativeDistributions {
+            appResourcesRootDir.set(layout.buildDirectory.dir("captain-distribution"))
             // Windows screen readers need Java Access Bridge in the bundled runtime.
             modules("java.instrument", "java.sql", "jdk.unsupported", "java.naming", "java.net.http", "jdk.accessibility")
             targetFormats(
@@ -72,6 +73,16 @@ compose.desktop {
                 menu = true
                 shortcut = true
             }
+        }
+    }
+}
+
+tasks.matching { it.name in setOf("createReleaseDistributable", "packageReleaseMsi", "packageReleaseExe") }.configureEach {
+    val captainDir = layout.buildDirectory.dir("captain-distribution/windows-x64/captain")
+    doFirst {
+        val assets = captainDir.get().asFile
+        check(assets.resolve("llama-server.exe").isFile && assets.resolve("captain.gguf").isFile) {
+            "Run python tools/stage_windows_captain.py from the repository root before packaging Anchor for Windows."
         }
     }
 }

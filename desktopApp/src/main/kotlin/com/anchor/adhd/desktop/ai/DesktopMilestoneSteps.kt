@@ -7,7 +7,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
-internal data class DesktopMilestonePreview(val key: String, val sourceId: Long, val sourceTitle: String, val steps: List<String>)
+internal data class DesktopMilestonePreview(
+    val key: String,
+    val sourceId: Long,
+    val sourceTitle: String,
+    val steps: List<String>,
+    val sourceNotes: String = "",
+    val isTailored: Boolean = false,
+)
 internal data class DesktopMilestoneStepsState(
     val expandedTaskId: Long? = null,
     val previews: Map<Long, DesktopMilestonePreview> = emptyMap(),
@@ -22,8 +29,11 @@ internal class DesktopMilestoneSteps(
     private val scope: CoroutineScope,
     private val allowed: () -> Boolean = { true },
     private val quick: (String) -> List<String> = { DesktopAiEngine.generateMicroSteps(it) },
-    private val canRefine: () -> Boolean = DesktopAiEngine::isModelReady,
-    private val enrich: suspend (String) -> List<String> = { DesktopAiEngine.generateMicroStepsAsync(it) },
+    private val canRefine: (DesktopTask) -> Boolean = { task ->
+        DesktopAiEngine.canTailorTask(task.title, task.notes) &&
+            (DesktopAiEngine.isModelReady() || DesktopAiEngine.engineStatus.value is LlamaServerStatus.Starting)
+    },
+    private val enrich: suspend (DesktopTask) -> List<String>? = { DesktopAiEngine.generateTailoredSteps(it.title, it.notes) },
     private val onStart: (DesktopTask) -> Unit = {},
     private val onSavingChanged: (Boolean) -> Unit = {},
     private val save: suspend (DesktopMilestoneStepSave) -> DesktopTask?,
@@ -43,20 +53,23 @@ internal class DesktopMilestoneSteps(
             _state.value = _state.value.copy(expandedTaskId = null, loadingTaskId = null)
             return
         }
-        val cached = _state.value.previews[task.id]?.takeIf { it.sourceTitle == task.title }
+        val cached = _state.value.previews[task.id]?.takeIf { it.sourceTitle == task.title && it.sourceNotes == task.notes }
         val preview = cached ?: try {
-            DesktopMilestonePreview(UUID.randomUUID().toString(), task.id, task.title, clean(quick(task.title)))
+            DesktopMilestonePreview(UUID.randomUUID().toString(), task.id, task.title, clean(quick(task.title)), task.notes)
         } catch (_: Exception) {
             _state.value = _state.value.copy(loadingTaskId = null, feedback = "Couldn't prepare the steps. Try breaking down the task again.", isError = true)
             return
         }
-        val refine = cached == null && runCatching(canRefine).getOrDefault(false)
+        val refine = !preview.isTailored && runCatching { canRefine(task) }.getOrDefault(false)
         _state.value = _state.value.copy(expandedTaskId = task.id, previews = _state.value.previews + (task.id to preview),
             loadingTaskId = if (refine) task.id else null, feedback = null, isError = false)
         if (refine) {
             val token = generation
             refinement = scope.launch {
-                try { publish(token, preview, clean(enrich(task.title))) }
+                try {
+                    val steps = enrich(task)
+                    if (steps == null) refinementFailed(token) else publish(token, preview, clean(steps))
+                }
                 catch (_: CancellationException) { }
                 catch (_: Exception) { refinementFailed(token) }
             }
@@ -96,7 +109,8 @@ internal class DesktopMilestoneSteps(
 
     @Synchronized private fun publish(token: Long, previous: DesktopMilestonePreview, steps: List<String>) {
         if (generation != token || isSaving) return
-        val preview = if (steps == previous.steps) previous else previous.copy(key = UUID.randomUUID().toString(), steps = steps)
+        val preview = if (steps == previous.steps) previous.copy(isTailored = true)
+            else previous.copy(key = UUID.randomUUID().toString(), steps = steps, isTailored = true)
         _state.value = _state.value.copy(previews = _state.value.previews + (preview.sourceId to preview), loadingTaskId = null)
     }
 

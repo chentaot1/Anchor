@@ -83,7 +83,9 @@ class DesktopBackupSnapshotTest {
     }
 
     @Test fun failedSnapshotReleasesItsTransactionAndConnectionRemainsUsable() = runBlocking {
-        database().initialize()
+        val db = database()
+        db.initialize()
+        db.insertTask("A task to verify writes")
         connection().use { reader ->
             assertTrue(runCatching {
                 DesktopBackupSnapshot.read(reader) { throw IllegalStateException("Interrupted export") }

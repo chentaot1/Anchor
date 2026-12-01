@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import com.anchor.adhd.desktop.ai.DesktopAiEngine
@@ -58,7 +59,7 @@ object DesktopWalkthrough {
             report.appendText("\n**Failed** · See the failure screen, semantics and logs.\n")
             failure.printStackTrace()
         } else {
-            report.appendText("\n**Passed** · First launch, task capture, delete and undo, Captain, focus lifecycle and checklist continuity.\n")
+            report.appendText("\n**Passed** · First launch, task capture, delete and undo, Captain, focus lifecycle, checklist continuity and Blocker rule entry.\n")
         }
         exitProcess(if (result.isSuccess) 0 else 1)
     }
@@ -160,7 +161,10 @@ object DesktopWalkthrough {
                     navigate("Focus")
                     awaitFrame("checklist kept after navigation") { onAllNodes(isOn()).fetchSemanticsNodes().isNotEmpty() }
                     saveFrame(artifacts, "05-checklist-restored")
-                    println("Walkthrough passed in $viewport: first launch, task capture, delete and undo, Captain, focus lifecycle, and checklist continuity.")
+                    println("Checking validation and duplicate handling in Blocker.")
+                    checkBlockerRules()
+                    saveFrame(artifacts, "06-blocker-rule-feedback")
+                    println("Walkthrough passed in $viewport: first launch, task capture, undo, Captain, focus lifecycle, checklist continuity, and Blocker rule entry.")
                 } catch (failure: Throwable) {
                     runCatching { saveFrame(artifacts, "failure") }
                     runCatching { artifacts.resolve("semantics.txt").writeText(onRoot().printToString()) }
@@ -185,6 +189,30 @@ object DesktopWalkthrough {
 
     private fun SemanticsNodeInteractionsProvider.navigate(label: String) {
         onNode(hasClickAction() and (hasText(label) or hasContentDescription(label))).performClick()
+    }
+
+    private fun ComposeUiTest.checkBlockerRules() {
+        navigate("Blocker")
+        awaitFrame("Blocker rule form") { textExists("Add rule") }
+        onNodeWithText("Website").performClick()
+        awaitFrame("website field") { textExists("Website domain") }
+        val field = onNode(hasSetTextAction())
+        field.performClick()
+        mainClock.advanceTimeByFrame()
+        field.performTextInput("https://")
+        awaitFrame("invalid website input") { textExists("https://") }
+        onNodeWithText("Add rule").performClick()
+        awaitFrame("invalid rule feedback") { textExists("Enter a website domain or link.") && textExists("https://") }
+        field.performTextReplacement("https://www.example.test/path")
+        awaitFrame("valid website input") { textExists("https://www.example.test/path") }
+        onNodeWithText("Add rule").performClick()
+        awaitFrame("saved website domain") { textExists("example.test") }
+        field.performClick()
+        mainClock.advanceTimeByFrame()
+        field.performTextReplacement("example.test")
+        awaitFrame("duplicate website input") { textExists("Add rule") && textExists("example.test") }
+        onNodeWithText("Add rule").performClick()
+        awaitFrame("duplicate rule feedback") { textExists("A rule already exists for example.test.") }
     }
 
     private fun ComposeUiTest.openSteps(title: String): List<String> {

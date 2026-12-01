@@ -21,6 +21,7 @@ class DesktopTaskChangesTest {
         val release = CompletableDeferred<Unit>()
         assertTrue(changes.start("Deleting milestone") { writes++; release.await() })
         assertTrue(operations.isBusy)
+        assertFalse(operations.blocksNavigation)
         assertFalse(changes.start("Updating milestone") { writes++ })
         assertFalse(operations.start("Restoring backup") { writes++; null })
         runCurrent()

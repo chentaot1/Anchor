@@ -84,6 +84,15 @@ class DesktopMilestoneStepSaveTest {
         assertEquals(0, count("task_captures"))
     }
 
+    @Test fun anExistingDatabaseOpensWithItsOriginalTaskAndCanSaveSteps() = runBlocking {
+        sql("ALTER TABLE tasks DROP COLUMN isMicroStep")
+        val reopened = AnchorDesktopDatabase(CoroutineScope(Dispatchers.Unconfined), customDbFile = file)
+        reopened.initialize()
+        assertEquals(listOf(source), reopened.tasks.value)
+        val selected = reopened.saveMilestoneSteps(request(start = true))!!
+        assertTrue(selected.isMicroStep)
+    }
+
     @Test fun failedNowSelectionRollsBackFirstStepAndExistingNowTask() = runBlocking {
         db.makeTaskNow(source.id)
         val initial = db.tasks.value.toList()

@@ -1491,10 +1491,10 @@ class AnchorDesktopDatabase(
         dailyAllowanceMinutes: Int = -1,
         lockUntilEpoch: Long = 0L,
         quotaGroup: String? = null,
-    ) = withContext(Dispatchers.IO) {
+    ): Boolean = withContext(Dispatchers.IO) {
         val cleanTarget = sanitizeTarget(target, ruleType)
-        if (cleanTarget.isBlank()) return@withContext
-        withConnection { conn ->
+        if (cleanTarget.isBlank()) return@withContext false
+        val inserted = withConnection { conn ->
             conn.prepareStatement(
                 "INSERT OR IGNORE INTO block_rules (target, ruleType, enabled, scheduleMode, dailyAllowanceMinutes, lockUntilEpoch, quotaGroup) VALUES (?, ?, 1, ?, ?, ?, ?);",
             ).use { stmt ->
@@ -1504,10 +1504,11 @@ class AnchorDesktopDatabase(
                 stmt.setInt(4, dailyAllowanceMinutes)
                 stmt.setLong(5, lockUntilEpoch)
                 stmt.setString(6, quotaGroup)
-                stmt.executeUpdate()
+                stmt.executeUpdate() == 1
             }
         }
         refreshBlockRules()
+        inserted
     }
 
     suspend fun insertClassSchedule(

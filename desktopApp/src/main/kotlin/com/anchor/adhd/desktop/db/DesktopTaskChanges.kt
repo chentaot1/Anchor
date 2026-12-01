@@ -13,6 +13,7 @@ internal class DesktopTaskChanges(
         label,
         allowed = allowed,
         deniedMessage = "Wait for timer recovery or a pending save to finish, then try again.",
+        blocksNavigation = false,
     ) {
         // Screen navigation cannot discard a result. Once begun, closing the owner cannot
         // interrupt the acknowledgement between a committed deletion and its Undo entry.

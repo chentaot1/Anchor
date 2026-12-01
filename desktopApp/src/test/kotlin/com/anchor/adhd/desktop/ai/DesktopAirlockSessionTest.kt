@@ -23,6 +23,7 @@ class DesktopAirlockSessionTest {
         assertTrue(session.savePreview(preview.key, 2))
         assertEquals(listOf("Open notebook", "Write first line", "Open notebook", "Send email"), saved.single().tasks.map { it.title })
         assertEquals(listOf(5, 5, 5, 15), saved.single().tasks.map { it.durationMinutes })
+        assertEquals(listOf(true, true, true, false), saved.single().tasks.map { it.isMicroStep })
         assertEquals(2, saved.single().anchorIndex)
         assertFalse(session.state.value.isOpen)
         assertEquals("", session.state.value.draft)

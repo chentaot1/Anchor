@@ -10,6 +10,7 @@ internal data class DesktopDataOperationState(
     val runningLabel: String? = null,
     val feedback: String? = null,
     val isError: Boolean = false,
+    val blocksNavigation: Boolean = false,
 ) {
     val isBusy: Boolean get() = runningLabel != null
 }
@@ -21,12 +22,14 @@ internal class DesktopDataOperations(private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(DesktopDataOperationState())
     val state = _state.asStateFlow()
     val isBusy: Boolean get() = _state.value.isBusy
+    val blocksNavigation: Boolean get() = _state.value.blocksNavigation
 
     @Synchronized
     fun start(
         label: String,
         allowed: () -> Boolean = { true },
         deniedMessage: String = "Finish your timer and save pending work before replacing data.",
+        blocksNavigation: Boolean = true,
         action: suspend () -> String?,
     ): Boolean {
         if (activeId != null) return false
@@ -36,7 +39,7 @@ internal class DesktopDataOperations(private val scope: CoroutineScope) {
         }
         val id = ++nextId
         activeId = id
-        _state.value = DesktopDataOperationState(runningLabel = label)
+        _state.value = DesktopDataOperationState(runningLabel = label, blocksNavigation = blocksNavigation)
         val job = scope.launch {
             try {
                 finish(id, action(), false)

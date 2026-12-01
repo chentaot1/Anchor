@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -1080,7 +1081,7 @@ internal fun DesktopAnchorApp(
     }
 
     val keyHandler by rememberUpdatedState<(KeyEvent) -> Boolean> { event ->
-        if (dataOperations.isBusy) false
+        if (dataOperations.blocksNavigation) false
         else if (event.type != KeyEventType.KeyDown) false
         else if (event.key == Key.Escape) {
             when {
@@ -1132,7 +1133,7 @@ internal fun DesktopAnchorApp(
             // Sidebar Navigation Rail
             DesktopNavigationSidebar(
                 currentScreen = currentScreen,
-                onScreenSelected = { if (!dataOperations.isBusy) currentScreen = it },
+                onScreenSelected = { if (!dataOperations.blocksNavigation) currentScreen = it },
                 isFocusActive = isFocusActive,
                 remainingSeconds = remainingSeconds,
                 onOpenAirlock = airlock::open,
@@ -1153,6 +1154,17 @@ internal fun DesktopAnchorApp(
                         .weight(1f)
                         .fillMaxSize(),
             ) {
+                dataOperationState.runningLabel?.takeUnless { dataOperationState.blocksNavigation }?.let { label ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(tokens.paper2).padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(label, style = MaterialTheme.typography.bodySmall, color = tokens.ink)
+                    }
+                    AnchorHairline()
+                }
                 dataOperationState.feedback?.let { message ->
                     Column(
                         modifier =
@@ -1287,9 +1299,7 @@ internal fun DesktopAnchorApp(
                                 onThoughtDraftChange = thoughtCapture::edit,
                                 onCaptureThought = { thoughtCapture.submit() },
                                 onMakeTaskNow = { taskId ->
-                                    dataOperations.start("Selecting next task", allowed = { timerRecoveryReady && !routingSession.isActing &&
-                                        !thoughtCapture.isSaving && !rescueCapture.isSaving && !isSavingMilestoneCapture && !airlock.isSaving && !milestoneSteps.isSaving },
-                                        deniedMessage = "Wait for timer recovery or a pending save to finish, then try again.") {
+                                    taskChanges.start("Selecting next task") {
                                         val selected = db.makeTaskNow(taskId)
                                         if (scope.isActive && !isFocusActive && isWorkPhase && !focusLedger.isOpen && !showSessionCompleteBanner) {
                                             durationMinutes = selected.durationMinutes.coerceIn(DesktopDurationLimits.MIN_MINUTES, DesktopDurationLimits.MAX_MINUTES)
@@ -1298,7 +1308,6 @@ internal fun DesktopAnchorApp(
                                             countdown.reset(remainingSeconds)
                                             hasFocusSession = false
                                         }
-                                        null
                                     }
                                 },
                                 onToggleTaskCompleted = { taskId ->
@@ -1583,8 +1592,7 @@ internal fun DesktopAnchorApp(
             }
         }
 
-        // Custom Duration Dialog
-        dataOperationState.runningLabel?.let { label ->
+        dataOperationState.runningLabel?.takeIf { dataOperationState.blocksNavigation }?.let { label ->
             AlertDialog(
                 onDismissRequest = {},
                 shape = RoundedCornerShape(AnchorSpacing.radiusSheet),

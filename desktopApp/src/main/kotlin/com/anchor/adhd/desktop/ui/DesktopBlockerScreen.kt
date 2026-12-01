@@ -76,7 +76,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import com.anchor.adhd.desktop.blocker.DesktopProcessMonitor
 import com.anchor.adhd.desktop.db.AnchorDesktopDatabase
 import com.anchor.adhd.desktop.db.DesktopBlockRule
+import kotlinx.coroutines.CancellationException
 import com.anchor.adhd.desktop.prefs.DesktopUserPreferences
 import com.anchor.adhd.ui.theme.LocalAnchorTokens
 import com.anchor.adhd.ui.components.HarborEmptyState
@@ -305,6 +308,8 @@ fun DesktopBlockerScreen(
     val isShieldActive = isFocusActive || count247 > 0 || standingShieldEnabled || activeClass != null || isStrictDailyLockdownActive
 
     var newTargetText by remember { mutableStateOf("") }
+    var ruleEntryFeedback by remember { mutableStateOf<String?>(null) }
+    var isAddingRule by remember { mutableStateOf(false) }
     var selectedType by remember { mutableStateOf("APP") }
     var selectedSchedule by remember { mutableStateOf("FOCUS_ONLY") }
     var showClassScheduleDrawer by remember { mutableStateOf(false) }
@@ -467,7 +472,12 @@ fun DesktopBlockerScreen(
             ) {
                 OutlinedTextField(
                     value = newTargetText,
-                    onValueChange = { newTargetText = it },
+                    onValueChange = {
+                        newTargetText = it
+                        ruleEntryFeedback = null
+                    },
+                    readOnly = isAddingRule,
+                    isError = ruleEntryFeedback != null,
                     label = { Text(if (selectedType == "APP") "App filename" else "Website domain") },
                     placeholder = {
                         Text(
@@ -497,7 +507,11 @@ fun DesktopBlockerScreen(
                 ) {
                     Row(modifier = Modifier.padding(3.dp)) {
                         Button(
-                            onClick = { selectedType = "APP" },
+                            onClick = {
+                                selectedType = "APP"
+                                ruleEntryFeedback = null
+                            },
+                            enabled = !isAddingRule,
                             modifier = Modifier.semantics { selected = selectedType == "APP" },
                             colors =
                                 ButtonDefaults.buttonColors(
@@ -510,7 +524,11 @@ fun DesktopBlockerScreen(
                             Text("App (.exe)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         }
                         Button(
-                            onClick = { selectedType = "WEB" },
+                            onClick = {
+                                selectedType = "WEB"
+                                ruleEntryFeedback = null
+                            },
+                            enabled = !isAddingRule,
                             modifier = Modifier.semantics { selected = selectedType == "WEB" },
                             colors =
                                 ButtonDefaults.buttonColors(
@@ -552,6 +570,7 @@ fun DesktopBlockerScreen(
                                 .clip(RoundedCornerShape(AnchorSpacing.radiusPill))
                                 .selectable(
                                     selected = isSelected,
+                                    enabled = !isAddingRule,
                                     role = Role.RadioButton,
                                     onClick = { selectedSchedule = modeId },
                                 ),
@@ -571,25 +590,47 @@ fun DesktopBlockerScreen(
             }
             HarborCtaButton(
                 onClick = {
-                    if (newTargetText.isNotBlank()) {
-                        val quotaMins = if (selectedSchedule == "LEISURE_QUOTA") 75 else -1
-                        scope.launch {
-                            db.insertBlockRule(
-                                target = newTargetText.trim(),
-                                ruleType = selectedType,
-                                scheduleMode = selectedSchedule,
-                                dailyAllowanceMinutes = quotaMins,
-                            )
-                            newTargetText = ""
+                    val type = selectedType
+                    val schedule = selectedSchedule
+                    val target = AnchorDesktopDatabase.sanitizeTarget(newTargetText, type)
+                    if (isAddingRule || newTargetText.isBlank()) return@HarborCtaButton
+                    if (target.isBlank()) {
+                        ruleEntryFeedback = "Enter a website domain or link."
+                        return@HarborCtaButton
+                    }
+                    isAddingRule = true
+                    ruleEntryFeedback = null
+                    val quotaMins = if (schedule == "LEISURE_QUOTA") 75 else -1
+                    scope.launch {
+                        try {
+                            if (db.insertBlockRule(target, type, schedule, quotaMins)) {
+                                newTargetText = ""
+                            } else {
+                                ruleEntryFeedback = "A rule already exists for $target."
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            ruleEntryFeedback = "Couldn't add the rule. Try again."
+                        } finally {
+                            isAddingRule = false
                         }
                     }
                 },
-                enabled = newTargetText.isNotBlank(),
+                enabled = newTargetText.isNotBlank() && !isAddingRule,
                 modifier = Modifier.align(Alignment.End),
             ) {
                 Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add rule", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(if (isAddingRule) "Adding rule…" else "Add rule", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            ruleEntryFeedback?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.clayRose,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
         }
 

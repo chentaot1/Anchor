@@ -93,8 +93,6 @@ object DesktopWalkthrough {
                     setContent {
                         AnchorTheme(reducedMotion = true) { DesktopAnchorApp(prefs = preferences) }
                     }
-                    check(!textExists("Anchor on your next milestone")) { "A fresh profile is showing a demo task as the next action" }
-                    saveFrame(artifacts, "00-first-launch")
                 }
                 try {
                     println("Waiting for offline Captain.")
@@ -103,6 +101,16 @@ object DesktopWalkthrough {
                         check(status !is LlamaServerStatus.Error) { status.toString() }
                         status is LlamaServerStatus.Ready
                     }
+                    check(!textExists("Anchor on your next milestone")) { "A fresh profile is showing a demo task as the next action" }
+                    check(textExists("Ready to focus")) { "Home did not explain the empty focus state" }
+                    saveFrame(artifacts, "00-first-launch")
+                    onNodeWithText("Start 25 min focus").performClick()
+                    awaitFrame("taskless focus started") { textExists("Focus session") && textExists("Pause focus") }
+                    check(!textExists("Focus steps")) { "The taskless timer showed a task checklist" }
+                    saveFrame(artifacts, "00b-taskless-focus")
+                    onNodeWithText("End early").performClick()
+                    awaitFrame("taskless focus ended") { textExists("Start focus") }
+                    navigate("Home")
                     println("Capturing two tasks on Home.")
                     captureTask(remote)
                     captureTask(phone)

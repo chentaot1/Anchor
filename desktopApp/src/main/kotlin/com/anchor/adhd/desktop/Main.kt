@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -1284,10 +1285,14 @@ internal fun DesktopAnchorApp(
                                     } else {
                                         val selected = currentTask
                                         val selectedMinutes = durationMinutes
-                                        dataOperations.start("Preparing focus", allowed = { timerRecoveryReady && !routingSession.isActing && !thoughtCapture.isSaving && !rescueCapture.isSaving && !isSavingMilestoneCapture && !airlock.isSaving && !milestoneSteps.isSaving }, deniedMessage = "Wait for timer recovery or a pending save to finish, then try again.") {
-                                            val preparedTask = selected?.let { db.makeTaskNow(it.id) }
-                                            if (scope.isActive) startTaskFocus(selectedMinutes, preparedTask, prepared = true)
-                                            null
+                                        if (selected == null) {
+                                            startTaskFocus(selectedMinutes, task = null)
+                                        } else {
+                                            dataOperations.start("Preparing focus", allowed = { timerRecoveryReady && !routingSession.isActing && !thoughtCapture.isSaving && !rescueCapture.isSaving && !isSavingMilestoneCapture && !airlock.isSaving && !milestoneSteps.isSaving }, deniedMessage = "Wait for timer recovery or a pending save to finish, then try again.") {
+                                                val preparedTask = db.makeTaskNow(selected.id)
+                                                if (scope.isActive) startTaskFocus(selectedMinutes, preparedTask, prepared = true)
+                                                null
+                                            }
                                         }
                                     }
                                 },

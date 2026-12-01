@@ -79,6 +79,7 @@ fun DesktopNowCard(
             isFocusActive && isWorkPhase -> "Focus active"
             isFocusActive && !isWorkPhase -> "Break active"
             hasOpenFocusSession || !isWorkPhase -> if (isWorkPhase) "Focus paused" else "Break paused"
+            currentTask == null -> "Focus timer"
             else -> "Next action"
         }
     val statusAccent = if (!isWorkPhase) tokens.sage else tokens.beaconPlateCta
@@ -162,7 +163,12 @@ fun DesktopNowCard(
         }
 
         Text(
-            text = currentTask?.title ?: "Select or create a task to begin",
+            text = when {
+                !isWorkPhase -> "Restorative break"
+                currentTask != null -> currentTask.title
+                isFocusActive || hasOpenFocusSession -> "Focus session"
+                else -> "Ready to focus"
+            },
             style = MaterialTheme.typography.titleMedium,
             color = tokens.beaconPlateInk,
             maxLines = 3,
@@ -171,8 +177,9 @@ fun DesktopNowCard(
 
         val supportingLine =
             when {
+                !isWorkPhase -> null
                 firstStep != null -> firstStep
-                currentTask == null -> "Pick a task from Today's plan or capture a thought to anchor."
+                currentTask == null && !isFocusActive && !hasOpenFocusSession -> "Add a task below or start the timer."
                 else -> null
             }
         if (supportingLine != null) {
@@ -250,7 +257,7 @@ fun DesktopNowCard(
                 )
             }
 
-            if (onBreakDownWithCaptain != null) {
+            if (onBreakDownWithCaptain != null && isWorkPhase && currentTask?.isMicroStep != true) {
                 AnchorQuietButton(
                     label = if (currentTask != null) "Break down with Captain" else "Ask Captain",
                     onClick = onBreakDownWithCaptain,

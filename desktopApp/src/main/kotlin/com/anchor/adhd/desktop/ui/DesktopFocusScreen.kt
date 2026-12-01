@@ -158,7 +158,8 @@ internal fun DesktopFocusScreen(
     val engineStatus by DesktopAiEngine.engineStatus.collectAsState()
     val isModelReady = engineStatus is LlamaServerStatus.Ready
 
-    val showStepsPanel = isWorkPhase && currentTask?.isMicroStep != true
+    val isTasklessSession = currentTask == null && (hasOpenFocusSession || isFocusActive)
+    val showStepsPanel = isWorkPhase && !isTasklessSession && currentTask?.isMicroStep != true
     val microSteps = checklist.steps
     LaunchedEffect(checklist, isModelReady, showStepsPanel) {
         if (currentTask != null && isModelReady && showStepsPanel &&
@@ -181,12 +182,14 @@ internal fun DesktopFocusScreen(
         when {
             !isWorkPhase -> "Restorative break"
             currentTask != null -> currentTask.title
+            isTasklessSession -> "Focus session"
             else -> "Ready to anchor"
         }
 
     val supportingLine =
         when {
             !isWorkPhase -> "Step away for a quiet pause until the break finishes."
+            isTasklessSession -> null
             currentTask == null -> "Select or add a task in Plan, or start a timed focus block."
             else ->
                 currentTask.notes

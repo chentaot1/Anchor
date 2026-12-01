@@ -1,0 +1,39 @@
+name: Anchor Windows walkthrough
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  walkthrough:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Stage Captain
+        run: python tools/stage_windows_captain.py
+
+      - name: Use Anchor offscreen
+        run: .\gradlew.bat :desktopApp:runDesktopWalkthrough --stacktrace
+
+      - name: Upload walkthrough screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anchor-windows-walkthrough
+          path: desktopApp/build/desktop-walkthrough
+          if-no-files-found: ignore

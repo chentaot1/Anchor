@@ -1,0 +1,102 @@
+package com.anchor.adhd.desktop
+
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import com.anchor.adhd.desktop.ai.DesktopAiEngine
+import com.anchor.adhd.desktop.ai.LlamaServerStatus
+import com.anchor.adhd.desktop.prefs.DesktopUserPreferences
+import com.anchor.adhd.desktop.theme.AnchorTheme
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.Image
+import java.io.File
+import java.net.ServerSocket
+
+/** Exercises production Compose screens and storage without opening an operating-system window. */
+@OptIn(ExperimentalTestApi::class)
+object DesktopWalkthrough {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val profile = File(args[0]).canonicalFile
+        val artifacts = File(args[1]).apply { mkdirs() }
+        check(profile.name.startsWith("anchor-walkthrough-") && profile.list().orEmpty().isEmpty())
+        check(listOf(System.getenv("APPDATA"), System.getenv("LOCALAPPDATA"), System.getProperty("user.home"))
+            .all { it != null && File(it).canonicalFile == profile })
+
+        val preferences = DesktopUserPreferences()
+        runBlocking {
+            preferences.setStandingShieldEnabled(false)
+            preferences.setScopeSentinelEnabled(false)
+            preferences.setAiPort(ServerSocket(0).use { it.localPort })
+        }
+        val remote = "Replace the dead batteries in the living room TV remote"
+        val phone = "Compare two cell phone plans for my family"
+        try {
+            runDesktopComposeUiTest(width = 1440, height = 1000) {
+                setContent {
+                    AnchorTheme(reducedMotion = true) { DesktopAnchorApp(prefs = preferences) }
+                }
+                try {
+                    waitUntil(timeoutMillis = 60_000) {
+                        val status = DesktopAiEngine.engineStatus.value
+                        check(status !is LlamaServerStatus.Error) { status.toString() }
+                        status is LlamaServerStatus.Ready
+                    }
+                    captureTask(remote)
+                    captureTask(phone)
+                    saveFrame(artifacts, "01-home")
+                    onNodeWithText("Plan").performClick()
+                    onNodeWithContentDescription("Break down $remote with Captain").performClick()
+                    waitUntil(timeoutMillis = 60_000) { textExists("Tailored steps") }
+                    check(textExists("old batteries", substring = true)) { "Remote steps lacked a battery action" }
+                    saveFrame(artifacts, "02-remote-steps")
+                    onNodeWithContentDescription("Break down $phone with Captain").performClick()
+                    waitUntil(timeoutMillis = 60_000) { textExists("Tailored steps") }
+                    check(textExists("compare", substring = true)) { "Phone plan steps lacked a comparison" }
+                    check(!textExists("Open the instructions or materials for", substring = true)) { "Generic steps appeared" }
+                    saveFrame(artifacts, "03-phone-plan-steps")
+                    onNodeWithText("Start step 1 now").performClick()
+                    waitUntil(timeoutMillis = 10_000) { textExists("Pause focus") }
+                    saveFrame(artifacts, "04-focus")
+                    onNodeWithText("Pause focus").performClick()
+                    waitUntil(timeoutMillis = 10_000) { textExists("Resume focus") }
+                    println("Walkthrough passed: captured two tasks, generated distinct Captain steps, and started and paused focus.")
+                } catch (failure: Throwable) {
+                    runCatching { saveFrame(artifacts, "failure") }
+                    runCatching { artifacts.resolve("semantics.txt").writeText(onRoot().printToString()) }
+                    throw failure
+                }
+            }
+        } finally {
+            DesktopAiEngine.stop()
+        }
+    }
+
+    private fun ComposeUiTest.captureTask(title: String) {
+        waitUntil(timeoutMillis = 10_000) { textExists("Add a task…") }
+        onNode(hasSetTextAction()).performClick().performTextInput(title)
+        onNodeWithText("Add task").performClick()
+        waitUntil(timeoutMillis = 10_000) { textExists("Add a task…") }
+    }
+
+    private fun SemanticsNodeInteractionsProvider.textExists(text: String, substring: Boolean = false): Boolean =
+        onAllNodes(androidx.compose.ui.test.hasText(text, substring)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun SemanticsNodeInteractionsProvider.saveFrame(directory: File, name: String) {
+        Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).use { image ->
+            checkNotNull(image.encodeToData()).use { data ->
+                directory.resolve("$name.png").writeBytes(data.bytes)
+            }
+        }
+    }
+}

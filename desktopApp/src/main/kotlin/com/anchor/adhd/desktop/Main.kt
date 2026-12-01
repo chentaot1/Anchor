@@ -976,7 +976,7 @@ internal fun DesktopAnchorApp(
         )
 
         // Initialize Update Manager (silent background check on start)
-        DesktopUpdateManager.initialize(scope, checkImmediately = true)
+        if (window != null) DesktopUpdateManager.initialize(scope, checkImmediately = true)
 
         updateRescueActions()
     }
@@ -1037,7 +1037,9 @@ internal fun DesktopAnchorApp(
         }
         processMonitor.updateRules(blockRules)
 
-        if (isFocusActive || standingShieldEnabled || has247Rules || hasSchedulesOrQuotas || isStrictLockdownActive || scopeSentinelEnabled) {
+        if (window != null &&
+            (isFocusActive || standingShieldEnabled || has247Rules || hasSchedulesOrQuotas || isStrictLockdownActive || scopeSentinelEnabled)
+        ) {
             processMonitor.start()
         } else {
             processMonitor.stop()

@@ -46,6 +46,7 @@ dependencies {
     // Test
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.jetbrains.compose.ui:ui-test-desktop:1.7.1")
 }
 
 compose.desktop {
@@ -141,4 +142,27 @@ tasks.register<JavaExec>("runStartupErrorSmoke") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.anchor.adhd.desktop.platform.InstanceLockChild")
     args(layout.buildDirectory.dir("startup-error-profile").get().asFile.absolutePath, "error-dialog")
+}
+
+tasks.register<JavaExec>("runDesktopWalkthrough") {
+    group = "verification"
+    description = "Exercises the real Windows UI offscreen with a fresh profile and writes screenshots."
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.anchor.adhd.desktop.DesktopWalkthrough")
+    val assets = layout.buildDirectory.dir("captain-distribution/windows-x64")
+    val artifacts = layout.buildDirectory.dir("desktop-walkthrough")
+    doFirst {
+        val runtime = assets.get().asFile
+        check(runtime.resolve("captain/captain.gguf").isFile && runtime.resolve("captain/llama-server.exe").isFile) {
+            "Run python tools/stage_windows_captain.py before the walkthrough."
+        }
+        val profile = Files.createTempDirectory("anchor-walkthrough-").toFile()
+        environment("APPDATA", profile.absolutePath)
+        environment("LOCALAPPDATA", profile.absolutePath)
+        systemProperty("user.home", profile.absolutePath)
+        systemProperty("java.awt.headless", "true")
+        systemProperty("compose.application.resources.dir", runtime.absolutePath)
+        setArgs(listOf(profile.absolutePath, artifacts.get().asFile.absolutePath))
+    }
 }

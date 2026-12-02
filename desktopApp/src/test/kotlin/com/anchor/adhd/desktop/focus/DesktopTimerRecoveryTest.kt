@@ -4,6 +4,10 @@ import com.anchor.adhd.desktop.db.AnchorDesktopDatabase
 import com.anchor.adhd.desktop.db.DesktopBackupFiles
 import com.anchor.adhd.desktop.db.DesktopTask
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -170,11 +174,11 @@ class DesktopTimerRecoveryTest {
         fail = true
         store.persist()
         assertArrayEquals(bytes, file.readBytes())
-        assertNotNull(store.status.value.error)
+        assertNotNull(store.currentStatus.error)
         fail = false
         store.persist()
         assertEquals(latest, DesktopTimerRecoveryStore(file).load())
-        assertNull(store.status.value.error)
+        assertNull(store.currentStatus.error)
     }
 
     @Test fun queuedWritesFinishWithTheNewestSnapshot() = runBlocking {
@@ -196,10 +200,21 @@ class DesktopTimerRecoveryTest {
         store.stage(latest)
         release.countDown()
         first.await()
-        assertTrue("Finishing an older write must not report the new snapshot as saved", store.status.value.hasPendingWrite)
+        assertTrue("Finishing an older write must not report the new snapshot as saved", store.currentStatus.hasPendingWrite)
         store.persist()
-        assertFalse(store.status.value.hasPendingWrite)
+        assertFalse(store.currentStatus.hasPendingWrite)
         assertEquals(latest, DesktopTimerRecoveryStore(file).load())
+    }
+
+    @Test fun checkpointStatusCanNotifyCollectorsWithoutHoldingTheStoreMonitor() = runBlocking {
+        val store = DesktopTimerRecoveryStore(file)
+        store.load()
+        val monitorHeld = async(Dispatchers.Unconfined) {
+            store.status.drop(1).take(2).map { Thread.holdsLock(store) }.toList()
+        }
+        store.stage(DesktopTimerRecovery(timer = active()))
+        store.persist()
+        assertEquals(listOf(false, false), withTimeout(5_000) { monitorHeld.await() })
     }
 
     @Test fun unreadableFileCannotBeOverwrittenAndExplicitArchiveKeepsExactBytes() = runBlocking {
@@ -210,12 +225,12 @@ class DesktopTimerRecoveryTest {
         store.stage(DesktopTimerRecovery(timer = active()))
         store.persist()
         assertArrayEquals(original, file.readBytes())
-        assertTrue(store.status.value.damagedFile)
+        assertTrue(store.currentStatus.damagedFile)
         val archive = store.archiveDamagedFile()
         assertArrayEquals(original, archive.readBytes())
         store.persist()
         assertNotNull(DesktopTimerRecoveryStore(file).load()!!.timer)
-        assertFalse(store.status.value.damagedFile)
+        assertFalse(store.currentStatus.damagedFile)
     }
 
     @Test fun failedArchiveCannotUnlockOrOverwriteTheOriginal() = runBlocking {
@@ -226,7 +241,7 @@ class DesktopTimerRecoveryTest {
         assertTrue(runCatching { store.archiveDamagedFile() }.isFailure)
         store.persist()
         assertEquals("{broken", file.readText())
-        assertTrue(store.status.value.damagedFile)
+        assertTrue(store.currentStatus.damagedFile)
     }
 
     @Test fun closingTheTimerPreventsOldWorkFromReappearingAfterRestart() = runBlocking {
@@ -244,7 +259,7 @@ class DesktopTimerRecoveryTest {
             file.writeText(original)
             val store = DesktopTimerRecoveryStore(file)
             assertNull(store.load())
-            assertTrue(store.status.value.damagedFile)
+            assertTrue(store.currentStatus.damagedFile)
             store.stage(DesktopTimerRecovery())
             store.persist()
             assertEquals(original, file.readText())
@@ -313,7 +328,7 @@ object TimerRecoveryCrashChild {
         store.load()
         store.stage(DesktopTimerRecovery(timer = timer))
         store.persist()
-        check(store.status.value.error == null)
+        check(store.currentStatus.error == null)
         File(root, "checkpoint-ready").writeText("ready")
         awaitCancellation()
     }

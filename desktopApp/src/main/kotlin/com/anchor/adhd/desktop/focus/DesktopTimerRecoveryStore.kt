@@ -7,7 +7,8 @@ import com.anchor.adhd.desktop.db.DesktopTask
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,23 +61,27 @@ internal class DesktopTimerRecoveryStore(
         FileChannel.open(archive.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
     },
 ) {
+    private data class Checkpoint(
+        val snapshot: DesktopTimerRecovery = DesktopTimerRecovery(),
+        val revision: Long = 0L,
+        val status: DesktopTimerRecoveryStatus = DesktopTimerRecoveryStatus(),
+    )
+
     private val json = Json { encodeDefaults = true }
     private val mutex = Mutex()
-    private var desired = DesktopTimerRecovery()
-    private var revision = 0L
-    @Volatile private var writable = true
-    private val _status = MutableStateFlow(DesktopTimerRecoveryStatus())
-    val status = _status.asStateFlow()
+    // Publish the snapshot and its status together without holding a monitor across collector callbacks.
+    private val checkpoint = MutableStateFlow(Checkpoint())
+    val currentStatus: DesktopTimerRecoveryStatus get() = checkpoint.value.status
+    val status = checkpoint.map { it.status }.distinctUntilChanged()
 
-    @Synchronized fun stage(snapshot: DesktopTimerRecovery) {
-        desired = snapshot
-        revision++
-        _status.update { it.copy(hasPendingWrite = true) }
+    fun stage(snapshot: DesktopTimerRecovery) {
+        checkpoint.update {
+            it.copy(snapshot = snapshot, revision = it.revision + 1, status = it.status.copy(hasPendingWrite = true))
+        }
     }
 
     fun protectOriginal(message: String) {
-        writable = false
-        _status.update { it.copy(error = message, damagedFile = true) }
+        checkpoint.update { it.copy(status = it.status.copy(error = message, damagedFile = true)) }
     }
 
     suspend fun load(): DesktopTimerRecovery? = mutex.withLock {
@@ -84,15 +89,15 @@ internal class DesktopTimerRecoveryStore(
             try {
                 val snapshot = if (file.exists()) json.decodeFromString<DesktopTimerRecovery>(file.readText(Charsets.UTF_8)) else DesktopTimerRecovery()
                 validate(snapshot)
-                stage(snapshot)
-                writable = true
-                _status.value = DesktopTimerRecoveryStatus(loaded = true)
+                checkpoint.update {
+                    it.copy(snapshot = snapshot, revision = it.revision + 1, status = DesktopTimerRecoveryStatus(loaded = true))
+                }
                 snapshot
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                writable = false
-                _status.value = DesktopTimerRecoveryStatus(true, "Timer recovery could not be read: ${file.absolutePath}", damagedFile = true)
+                val status = DesktopTimerRecoveryStatus(true, "Timer recovery could not be read: ${file.absolutePath}", damagedFile = true)
+                checkpoint.update { it.copy(status = status) }
                 null
             }
         }
@@ -101,17 +106,21 @@ internal class DesktopTimerRecoveryStore(
     suspend fun persist() = mutex.withLock {
         withContext(Dispatchers.IO) {
             try {
-                check(_status.value.loaded && writable) { "The existing timer recovery file needs attention: ${file.absolutePath}" }
-                val (snapshot, stagedRevision) = synchronized(this@DesktopTimerRecoveryStore) { desired to revision }
+                val (snapshot, stagedRevision, status) = checkpoint.value
+                check(status.loaded && !status.damagedFile) { "The existing timer recovery file needs attention: ${file.absolutePath}" }
                 validate(snapshot)
                 write(file, json.encodeToString(DesktopTimerRecovery.serializer(), snapshot))
-                synchronized(this@DesktopTimerRecoveryStore) {
-                    _status.update { it.copy(error = null, hasPendingWrite = revision != stagedRevision) }
+                checkpoint.update {
+                    val statusAfterWrite = it.status.copy(
+                        error = if (it.status.damagedFile) it.status.error else null,
+                        hasPendingWrite = it.revision != stagedRevision,
+                    )
+                    it.copy(status = statusAfterWrite)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _status.update { it.copy(error = error.message ?: "Timer recovery could not be saved.") }
+                checkpoint.update { it.copy(status = it.status.copy(error = error.message ?: "Timer recovery could not be saved.")) }
             }
         }
     }
@@ -119,11 +128,10 @@ internal class DesktopTimerRecoveryStore(
     /** Explicit repair keeps the original bytes in a separate file before allowing new checkpoints. */
     suspend fun archiveDamagedFile(): File = mutex.withLock {
         withContext(Dispatchers.IO) {
-            check(_status.value.damagedFile) { "No damaged timer recovery file to archive." }
+            check(currentStatus.damagedFile) { "No damaged timer recovery file to archive." }
             val archive = File(file.parentFile, "timer-recovery-unreadable-${UUID.randomUUID()}.json")
             archiveCopy(file, archive)
-            writable = true
-            _status.update { it.copy(damagedFile = false, error = null) }
+            checkpoint.update { it.copy(status = it.status.copy(damagedFile = false, error = null)) }
             archive
         }
     }

@@ -534,7 +534,7 @@ internal fun DesktopAnchorApp(
     }
     val focusSaveState by focusSaves.state.collectAsState()
     val timerRecovery = remember { DesktopTimerRecoveryStore(java.io.File(db.appDataDirectory, "timer-recovery.json")) }
-    val timerRecoveryStatus by timerRecovery.status.collectAsState()
+    val timerRecoveryStatus by timerRecovery.status.collectAsState(timerRecovery.currentStatus)
     val showMainWindow by rememberUpdatedState(onShowMainWindow)
     val notifications = remember { DesktopNotifications { showMainWindow() } }
     DisposableEffect(notifications) {

@@ -4,7 +4,8 @@ import com.anchor.adhd.desktop.db.DesktopBackupFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,62 +31,74 @@ internal class DesktopFocusSaveQueue(
     private val write: (File, String) -> Unit = DesktopBackupFiles::write,
     private val remove: (File) -> Boolean = File::delete,
 ) {
-    private val json = Json { encodeDefaults = true }
-    private val mutex = Mutex()
-    private val pending = linkedMapOf<String, DesktopFocusCredit>()
-    private val durable = mutableSetOf<String>()
-    private val unreadable = mutableSetOf<String>()
-    private val _state = MutableStateFlow(DesktopFocusSaveState())
-    val state = _state.asStateFlow()
-
-    @Synchronized
-    fun enqueue(credit: DesktopFocusCredit) {
-        validate(credit)
-        pending.putIfAbsent(credit.saveKey, credit)
-        publishCounts()
+    private data class Journal(
+        val pending: Map<String, DesktopFocusCredit> = emptyMap(),
+        val durable: Set<String> = emptySet(),
+        val unreadable: Set<String> = emptySet(),
+        val progress: DesktopFocusSaveState = DesktopFocusSaveState(),
+    ) {
+        val status: DesktopFocusSaveState
+            get() = progress.copy(
+                pendingCount = pending.size + unreadable.size,
+                memoryOnlyCount = pending.keys.count { it !in durable },
+            )
     }
 
-    @Synchronized
-    fun pendingCredits(): List<DesktopFocusCredit> = pending.values.toList()
+    private val json = Json { encodeDefaults = true }
+    private val mutex = Mutex()
+    private val journal = MutableStateFlow(Journal())
+    val currentState: DesktopFocusSaveState get() = journal.value.status
+    val state = journal.map { it.status }.distinctUntilChanged()
 
-    @Synchronized
-    fun contains(saveKey: String): Boolean = saveKey in pending
+    fun enqueue(credit: DesktopFocusCredit) {
+        validate(credit)
+        journal.update {
+            if (credit.saveKey in it.pending) it else it.copy(pending = it.pending + (credit.saveKey to credit))
+        }
+    }
+
+    fun pendingCredits(): List<DesktopFocusCredit> = journal.value.pending.values.toList()
+
+    fun contains(saveKey: String): Boolean = saveKey in journal.value.pending
 
     suspend fun retry() = mutex.withLock {
         withContext(Dispatchers.IO) {
-            _state.update { it.copy(isSaving = true, error = null) }
+            journal.update { it.copy(progress = it.progress.copy(isSaving = true, error = null)) }
             try {
                 check(directory.isDirectory || directory.mkdirs()) { "Could not open the focus recovery folder." }
                 val files = directory.listFiles { file -> file.extension == "json" }
                     ?: throw IOException("Could not read the focus recovery folder.")
-                synchronized(this@DesktopFocusSaveQueue) { unreadable.clear() }
+                journal.update { it.copy(unreadable = emptySet()) }
                 for (file in files) {
                     try {
                         val credit = json.decodeFromString<DesktopFocusCredit>(file.readText(Charsets.UTF_8))
                         validate(credit)
                         check(file.nameWithoutExtension == credit.saveKey) { "Recovery record name does not match its session." }
-                        synchronized(this@DesktopFocusSaveQueue) {
-                            pending.putIfAbsent(credit.saveKey, credit)
-                            durable.add(credit.saveKey)
+                        journal.update {
+                            val pending = if (credit.saveKey in it.pending) it.pending else it.pending + (credit.saveKey to credit)
+                            it.copy(pending = pending, durable = it.durable + credit.saveKey)
                         }
                     } catch (error: Exception) {
-                        synchronized(this@DesktopFocusSaveQueue) { unreadable.add(file.name) }
-                        _state.update { it.copy(error = "A focus recovery record could not be read: ${file.absolutePath}") }
+                        journal.update {
+                            it.copy(
+                                unreadable = it.unreadable + file.name,
+                                progress = it.progress.copy(error = "A focus recovery record could not be read: ${file.absolutePath}"),
+                            )
+                        }
                     }
                 }
-                _state.update { it.copy(isReady = true) }
-                publishCounts()
-                val credits = synchronized(this@DesktopFocusSaveQueue) { pending.values.sortedBy { it.endedAtMillis } }
+                journal.update { it.copy(progress = it.progress.copy(isReady = true)) }
+                val credits = journal.value.pending.values.sortedBy { it.endedAtMillis }
                 for (credit in credits) {
                     val file = File(directory, "${credit.saveKey}.json")
                     // Also retry journal writes that failed earlier; keep the in-memory credit on failure.
-                    if (synchronized(this@DesktopFocusSaveQueue) { credit.saveKey !in durable }) {
-                        check(synchronized(this@DesktopFocusSaveQueue) { file.name !in unreadable }) {
+                    val records = journal.value
+                    if (credit.saveKey !in records.durable) {
+                        check(file.name !in records.unreadable) {
                             "An unreadable recovery record needs attention before this session can be saved."
                         }
                         write(file, json.encodeToString(DesktopFocusCredit.serializer(), credit))
-                        synchronized(this@DesktopFocusSaveQueue) { durable.add(credit.saveKey) }
-                        publishCounts()
+                        journal.update { it.copy(durable = it.durable + credit.saveKey) }
                     }
                 }
                 // Journal the whole batch before saving: a failure on the first database write
@@ -93,28 +106,20 @@ internal class DesktopFocusSaveQueue(
                 for (credit in credits) {
                     val file = File(directory, "${credit.saveKey}.json")
                     save(credit)
-                    _state.update { it.copy(savedRevision = it.savedRevision + 1) }
+                    journal.update { it.copy(progress = it.progress.copy(savedRevision = it.progress.savedRevision + 1)) }
                     check(!file.exists() || remove(file)) { "Saved focus work, but could not remove its recovery record." }
-                    synchronized(this@DesktopFocusSaveQueue) {
-                        pending.remove(credit.saveKey)
-                        durable.remove(credit.saveKey)
+                    journal.update {
+                        it.copy(pending = it.pending - credit.saveKey, durable = it.durable - credit.saveKey)
                     }
-                    publishCounts()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(error = error.message ?: "Focus history could not be saved.") }
+                journal.update { it.copy(progress = it.progress.copy(error = error.message ?: "Focus history could not be saved.")) }
             } finally {
-                publishCounts()
-                _state.update { it.copy(isSaving = false) }
+                journal.update { it.copy(progress = it.progress.copy(isSaving = false)) }
             }
         }
-    }
-
-    @Synchronized
-    private fun publishCounts() {
-        _state.update { it.copy(pendingCount = pending.size + unreadable.size, memoryOnlyCount = pending.keys.count { key -> key !in durable }) }
     }
 
     private fun validate(credit: DesktopFocusCredit) {

@@ -3,6 +3,9 @@ package com.anchor.adhd.desktop.focus
 import com.anchor.adhd.desktop.db.AnchorDesktopDatabase
 import com.anchor.adhd.desktop.db.DesktopBackupFiles
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -28,6 +31,15 @@ class DesktopFocusSaveQueueTest {
     }
     private fun queue(db: AnchorDesktopDatabase) = DesktopFocusSaveQueue(recovery, save = { save(db, it) })
 
+    @Test fun queueStatusCanNotifyCollectorsWithoutHoldingTheQueueMonitor() = runBlocking {
+        val pending = DesktopFocusSaveQueue(recovery, save = {})
+        val monitorHeld = async(Dispatchers.Unconfined) {
+            pending.state.drop(1).map { Thread.holdsLock(pending) }.first()
+        }
+        pending.enqueue(credit())
+        assertFalse(withTimeout(5_000) { monitorHeld.await() })
+    }
+
     @Test fun databaseFailureJournalsTheWholeBatchAndRestartKeepsOriginalDates() = runBlocking {
         val db = database()
         db.initialize()
@@ -40,8 +52,8 @@ class DesktopFocusSaveQueueTest {
         failed.enqueue(first)
         failed.enqueue(second)
         failed.retry()
-        assertEquals(2, failed.state.value.pendingCount)
-        assertEquals(0, failed.state.value.memoryOnlyCount)
+        assertEquals(2, failed.currentState.pendingCount)
+        assertEquals(0, failed.currentState.memoryOnlyCount)
         assertEquals(2, recovery.listFiles()!!.size)
         assertTrue(db.getFocusSessions().isEmpty())
         connection().use { it.createStatement().use { statement -> statement.execute("DROP TRIGGER reject_progress") } }
@@ -53,8 +65,8 @@ class DesktopFocusSaveQueueTest {
         assertEquals(2, reopened.harborState.value.totalSessions)
         assertEquals(20, reopened.harborState.value.totalMinutes)
         assertEquals(2, reopened.harborState.value.streakDays)
-        assertEquals(0, restarted.state.value.pendingCount)
-        assertNull(restarted.state.value.error)
+        assertEquals(0, restarted.currentState.pendingCount)
+        assertNull(restarted.currentState.error)
         assertTrue(recovery.listFiles()!!.isEmpty())
     }
 
@@ -65,8 +77,8 @@ class DesktopFocusSaveQueueTest {
         failedCleanup.enqueue(credit())
         failedCleanup.retry()
         assertEquals(1, db.getFocusSessions().size)
-        assertEquals(1, failedCleanup.state.value.pendingCount)
-        assertNotNull(failedCleanup.state.value.error)
+        assertEquals(1, failedCleanup.currentState.pendingCount)
+        assertNotNull(failedCleanup.currentState.error)
         queue(db).retry()
         assertEquals(1, db.getFocusSessions().size)
         assertEquals(1, db.harborState.value.totalSessions)
@@ -83,13 +95,13 @@ class DesktopFocusSaveQueueTest {
         })
         pending.enqueue(credit())
         pending.retry()
-        assertEquals(1, pending.state.value.memoryOnlyCount)
+        assertEquals(1, pending.currentState.memoryOnlyCount)
         assertTrue(db.getFocusSessions().isEmpty())
         diskFull = false
         pending.retry()
-        assertEquals(0, pending.state.value.pendingCount)
+        assertEquals(0, pending.currentState.pendingCount)
         assertEquals(1, db.getFocusSessions().size)
-        assertNull(pending.state.value.error)
+        assertNull(pending.currentState.error)
     }
 
     @Test fun concurrentRetriesSaveEachCreditOnce() = runBlocking {
@@ -114,7 +126,7 @@ class DesktopFocusSaveQueueTest {
         }
         assertEquals(1, calls)
         assertEquals(1, db.getFocusSessions().size)
-        assertEquals(0, pending.state.value.pendingCount)
+        assertEquals(0, pending.currentState.pendingCount)
     }
 
     @Test fun unreadableRecoveryRecordIsPreservedWhileOtherWorkSaves() = runBlocking {
@@ -127,9 +139,9 @@ class DesktopFocusSaveQueueTest {
         pending.enqueue(credit())
         pending.retry()
         assertEquals(1, db.getFocusSessions().size)
-        assertEquals(1, pending.state.value.pendingCount)
+        assertEquals(1, pending.currentState.pendingCount)
         assertEquals("{broken", broken.readText())
-        assertTrue(pending.state.value.error!!.contains(broken.absolutePath))
+        assertTrue(pending.currentState.error!!.contains(broken.absolutePath))
     }
 
     @Test fun cancellationAfterJournalingLeavesARecoverableSession() = runBlocking {
@@ -146,12 +158,12 @@ class DesktopFocusSaveQueueTest {
             entered.await()
             job.cancelAndJoin()
         }
-        assertFalse(interrupted.state.value.isSaving)
+        assertFalse(interrupted.currentState.isSaving)
         assertEquals(1, recovery.listFiles()!!.size)
         val restarted = queue(db)
         restarted.retry()
         assertEquals(1, db.getFocusSessions().size)
-        assertEquals(0, restarted.state.value.pendingCount)
+        assertEquals(0, restarted.currentState.pendingCount)
     }
 
     @Test fun backupRestoreRetainsSaveIdentitySoRecoveryCannotAwardAgain() = runBlocking {

@@ -532,7 +532,7 @@ internal fun DesktopAnchorApp(
             )
         })
     }
-    val focusSaveState by focusSaves.state.collectAsState()
+    val focusSaveState by focusSaves.state.collectAsState(focusSaves.currentState)
     val timerRecovery = remember { DesktopTimerRecoveryStore(java.io.File(db.appDataDirectory, "timer-recovery.json")) }
     val timerRecoveryStatus by timerRecovery.status.collectAsState(timerRecovery.currentStatus)
     val showMainWindow by rememberUpdatedState(onShowMainWindow)

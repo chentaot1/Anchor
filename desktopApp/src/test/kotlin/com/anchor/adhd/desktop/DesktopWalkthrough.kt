@@ -27,6 +27,7 @@ import com.anchor.adhd.desktop.ai.LlamaServerStatus
 import com.anchor.adhd.desktop.prefs.DesktopUserPreferences
 import com.anchor.adhd.desktop.theme.AnchorTheme
 import com.anchor.adhd.desktop.ui.CAPTAIN_STEP_LIST_TAG
+import com.anchor.adhd.desktop.ui.FOCUS_STEP_LIST_TAG
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Image
 import java.io.File
@@ -155,19 +156,27 @@ object DesktopWalkthrough {
                     onNodeWithText("End early").performClick()
                     awaitFrame("focus ended") { textExists("Start focus") }
 
+                    println("Checking that a completed focus step survives navigation.")
                     navigate("Plan")
                     val makeRemoteNext = hasContentDescription("Make $remote the next action")
                     awaitFrame("regular task available") { onAllNodes(makeRemoteNext).fetchSemanticsNodes().isNotEmpty() }
                     onNode(makeRemoteNext).performClick()
                     navigate("Focus")
                     awaitFrame("selected task in Focus") { textExists(remote) && textExists("Focus steps") }
-                    awaitFrame("checklist available") { onAllNodes(isToggleable()).fetchSemanticsNodes().isNotEmpty() }
-                    onAllNodes(isToggleable())[0].performClick()
-                    awaitFrame("checklist item checked") { onAllNodes(isOn()).fetchSemanticsNodes().isNotEmpty() }
+                    val batteryStep = hasAnyAncestor(hasTestTag(FOCUS_STEP_LIST_TAG)) and
+                        isToggleable() and hasText("batter", substring = true, ignoreCase = true)
+                    awaitFrame("tailored battery action", 40_000) {
+                        textExists("Tailored steps") && onAllNodes(batteryStep).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    val step = onAllNodes(batteryStep)[0]
+                    val stepTitle = step.fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+                    val checkedStep = batteryStep and hasText(stepTitle) and isOn()
+                    step.performClick()
+                    awaitFrame("checklist item checked") { onAllNodes(checkedStep).fetchSemanticsNodes().size == 1 }
                     navigate("Home")
                     awaitFrame("Home visible") { textExists("Add a task…") }
                     navigate("Focus")
-                    awaitFrame("checklist kept after navigation") { onAllNodes(isOn()).fetchSemanticsNodes().isNotEmpty() }
+                    awaitFrame("checklist kept after navigation") { onAllNodes(checkedStep).fetchSemanticsNodes().size == 1 }
                     saveFrame(artifacts, "05-checklist-restored")
                     println("Checking validation and duplicate handling in Blocker.")
                     checkBlockerRules()

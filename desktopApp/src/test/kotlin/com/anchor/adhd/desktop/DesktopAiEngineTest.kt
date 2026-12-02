@@ -111,6 +111,15 @@ class DesktopAiEngineTest {
     }
 
     @Test
+    fun aRoomMentionAloneDoesNotTriggerCleaningStarters() {
+        val task = "Replace the dead batteries in the living room TV remote"
+        val steps = DesktopAiEngine.generateMicroSteps(task)
+        assertEquals(1, steps.size)
+        assertTrue(steps.single().contains(task))
+        assertTrue(DesktopAiEngine.generateMicroSteps("Clean the living room").any { it.contains("trash") })
+    }
+
+    @Test
     fun extractJson_stripsThinkingAndExtractsBraces() {
         val raw =
             """

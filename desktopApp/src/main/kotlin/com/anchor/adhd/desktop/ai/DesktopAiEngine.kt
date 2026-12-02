@@ -529,7 +529,7 @@ IN_SCOPE or OUT_OF_SCOPE: [Category] - [Brief Reason]"""
                         "Place the clean cup on the drying rack",
                         "Wash and rinse the next few dishes the same way",
                     )
-                lower.contains("clean") || lower.contains("laundry") || lower.contains("room") ->
+                lower.contains("clean") || lower.contains("laundry") ->
                     listOf(
                         "Put 5 visible trash items in the bin",
                         "Clear one flat surface completely",

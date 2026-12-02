@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +78,7 @@ import com.anchor.adhd.ui.theme.AnchorSpacing
 import com.anchor.adhd.ui.theme.LocalAnchorTokens
 
 internal val FOCUS_TWO_COLUMN_BREAKPOINT = 860.dp
+internal const val FOCUS_STEP_LIST_TAG = "focus-step-list"
 
 internal fun computeDesktopFocusProgress(
     remainingSeconds: Int,
@@ -472,7 +474,7 @@ internal fun DesktopFocusScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = tokens.muted,
                         )
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth().testTag(FOCUS_STEP_LIST_TAG)) {
                             microSteps.indices.forEach { index ->
                                 val (step, checked) = microSteps[index]
                                 AnchorListRow(

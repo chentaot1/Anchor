@@ -18,6 +18,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToString
@@ -181,6 +182,9 @@ object DesktopWalkthrough {
                     println("Checking validation and duplicate handling in Blocker.")
                     checkBlockerRules()
                     saveFrame(artifacts, "06-blocker-rule-feedback")
+                    onNode(hasContentDescription("Delete rule")).performScrollTo()
+                    mainClock.advanceTimeByFrame()
+                    saveFrame(artifacts, "07-blocker-configured-rules")
                     println("Walkthrough passed in $viewport: first launch, task capture, undo, Captain, focus lifecycle, checklist continuity, and Blocker rule entry.")
                 } catch (failure: Throwable) {
                     runCatching { saveFrame(artifacts, "failure") }

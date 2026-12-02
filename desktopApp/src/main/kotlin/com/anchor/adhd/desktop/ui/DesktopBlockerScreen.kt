@@ -313,7 +313,7 @@ fun DesktopBlockerScreen(
     var selectedType by remember { mutableStateOf("APP") }
     var selectedSchedule by remember { mutableStateOf("FOCUS_ONLY") }
     var showClassScheduleDrawer by remember { mutableStateOf(false) }
-    var rulesFilterTab by remember { mutableIntStateOf(0) } // 0 = Both (Two Columns), 1 = Apps Only, 2 = Websites Only
+    var rulesFilterTab by remember { mutableIntStateOf(0) } // 0 = All, 1 = Apps, 2 = Websites
     val scrollState = rememberScrollState()
 
     val appRules = blockRules.filter { it.ruleType == "APP" }
@@ -666,12 +666,14 @@ fun DesktopBlockerScreen(
                 }
             }
 
-            when (rulesFilterTab) {
-                0 ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    maxItemsInEachRow = if (maxWidth < 840.dp) 1 else 2,
+                ) {
+                    if (rulesFilterTab != 2) {
                         BlockerRuleWell(
                             sectionTitle = "Blocked applications",
                             rules = appRules,
@@ -687,6 +689,8 @@ fun DesktopBlockerScreen(
                             onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
                             onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
                         )
+                    }
+                    if (rulesFilterTab != 1) {
                         BlockerRuleWell(
                             sectionTitle = "Blocked browser sites",
                             rules = webRules,
@@ -703,38 +707,7 @@ fun DesktopBlockerScreen(
                             onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
                         )
                     }
-                1 ->
-                    BlockerRuleWell(
-                        sectionTitle = "Blocked applications",
-                        rules = appRules,
-                        quotaPeerRules = appRules,
-                        dailyUsages = dailyUsages,
-                        isHardLocked = isHardLocked,
-                        emptyTitle = "No apps blocked",
-                        emptyMessage = "No applications configured. Add games or chat apps above.",
-                        modifier = Modifier.fillMaxWidth(),
-                        onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
-                        onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
-                        onUpdateAllowance = onUpdateAllowance,
-                        onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
-                        onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
-                    )
-                2 ->
-                    BlockerRuleWell(
-                        sectionTitle = "Blocked browser sites",
-                        rules = webRules,
-                        quotaPeerRules = webRules,
-                        dailyUsages = dailyUsages,
-                        isHardLocked = isHardLocked,
-                        emptyTitle = "No sites blocked",
-                        emptyMessage = "No websites configured. Add social media or streaming sites above.",
-                        modifier = Modifier.fillMaxWidth(),
-                        onAttemptToggle = { rule, exhausted, locked -> attemptToggleRule(rule, exhausted, locked) },
-                        onAttemptToggleSchedule = { rule, mode, locked -> attemptToggleSchedule(rule, mode, locked) },
-                        onUpdateAllowance = onUpdateAllowance,
-                        onLockFor24Hours = { rule -> scope.launch { db.lockBlockRuleFor24Hours(rule.id) } },
-                        onAttemptDelete = { rule, locked -> attemptDeleteRule(rule, locked) },
-                    )
+                }
             }
         }
 

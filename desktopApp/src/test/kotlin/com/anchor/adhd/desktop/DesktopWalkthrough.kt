@@ -1,11 +1,14 @@
 package com.anchor.adhd.desktop
 
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasAnyAncestor
@@ -18,7 +21,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToString
@@ -182,8 +185,13 @@ object DesktopWalkthrough {
                     println("Checking validation and duplicate handling in Blocker.")
                     checkBlockerRules()
                     saveFrame(artifacts, "06-blocker-rule-feedback")
-                    onNode(hasContentDescription("Delete rule")).performScrollTo()
-                    mainClock.advanceTimeByFrame()
+                    if (viewport == "compact") {
+                        // Scroll once and advance the manual clock through the animation.
+                        val scroll = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+                        onNode(scroll).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 320f) }
+                        mainClock.advanceTimeBy(500)
+                    }
+                    onNode(hasContentDescription("Delete rule")).assertIsDisplayed()
                     saveFrame(artifacts, "07-blocker-configured-rules")
                     println("Walkthrough passed in $viewport: first launch, task capture, undo, Captain, focus lifecycle, checklist continuity, and Blocker rule entry.")
                 } catch (failure: Throwable) {

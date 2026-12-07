@@ -1748,6 +1748,26 @@ class AnchorViewModel(
         }
     }
 
+    private var homeFocusStart: Job? = null
+
+    fun startHomeFocus(workMinutes: Int, breakMinutes: Int, taskId: Long?) {
+        if (homeFocusStart?.isActive == true) return
+        homeFocusStart = viewModelScope.launch {
+            try {
+                if (FocusTimerState.state.value.phase == FocusTimerState.Phase.IDLE &&
+                    container.database.focusSessionDao().getActiveSession() == null
+                ) {
+                    startFocusSuspended(workMinutes, breakMinutes, taskId)
+                }
+                openFocusTab()
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                _message.value = "Couldn’t start focus. Try again."
+            }
+        }
+    }
+
     fun startFocus(workMinutes: Int = 20, breakMinutes: Int = 5, taskId: Long? = null) {
         viewModelScope.launch { startFocusSuspended(workMinutes, breakMinutes, taskId) }
     }

@@ -318,7 +318,7 @@ private fun RedesignSnapshotShell(
                             streakDays = 4,
                             onStartFocus = {},
                             onOpenDurationPicker = {},
-                            onLaunchMomentumPreset = {},
+                            onSelectDuration = {},
                             thoughtCaptureState = DesktopThoughtCaptureState(),
                             onThoughtDraftChange = {},
                             onCaptureThought = {},

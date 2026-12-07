@@ -6,14 +6,31 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.PlatformContext
+import androidx.compose.ui.scene.CanvasLayersComposeScene
+import androidx.compose.ui.scene.ComposeSceneContext
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsOwner
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import com.anchor.adhd.desktop.ai.DesktopRoutingSession
 import com.anchor.adhd.desktop.db.DesktopHarborState
 import com.anchor.adhd.desktop.db.DesktopTask
@@ -111,6 +128,59 @@ class DesktopHomeDeckRenderTest {
         val hasBeaconPlateColor: Boolean,
     )
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun durationSelectionKeepsHomeReadyUntilStartThenHidesPresets() {
+        var starts = 0
+        lateinit var semantics: SemanticsOwner
+        val context = object : ComposeSceneContext {
+            override val platformContext = object : PlatformContext by PlatformContext.Empty {
+                override val semanticsOwnerListener = object : PlatformContext.SemanticsOwnerListener {
+                    override fun onSemanticsOwnerAppended(semanticsOwner: SemanticsOwner) {
+                        semantics = semanticsOwner
+                    }
+
+                    override fun onSemanticsOwnerRemoved(semanticsOwner: SemanticsOwner) = Unit
+                    override fun onSemanticsChange(semanticsOwner: SemanticsOwner) = Unit
+                    override fun onLayoutChange(semanticsOwner: SemanticsOwner, semanticsNodeId: Int) = Unit
+                }
+            }
+        }
+        val scene = CanvasLayersComposeScene(size = IntSize(1200, 800), composeSceneContext = context)
+        val canvas = Canvas(ImageBitmap(1200, 800))
+        scene.setContent {
+            AnchorTheme(darkTheme = false, reducedMotion = true) {
+                var durationMinutes by remember { mutableIntStateOf(25) }
+                var active by remember { mutableStateOf(false) }
+                HomeRenderHarness(
+                    durationMinutes = durationMinutes,
+                    active = active,
+                    onSelectDuration = { durationMinutes = it },
+                    onStart = {
+                        starts++
+                        active = true
+                    },
+                )
+            }
+        }
+        try {
+            fun find(label: String) = semantics.getAllSemanticsNodes(mergingEnabled = true)
+                .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }
+
+            scene.render(canvas, 0L)
+            assertTrue(find("15 min")!!.config[SemanticsActions.OnClick].action!!.invoke())
+            scene.render(canvas, 16_000_000L)
+            assertEquals(0, starts)
+            assertTrue(find("Start 15 min focus")!!.config[SemanticsActions.OnClick].action!!.invoke())
+            scene.render(canvas, 32_000_000L)
+            assertEquals(1, starts)
+            assertTrue(find("Open focus timer") != null)
+            assertTrue(find("15 min") == null)
+        } finally {
+            scene.close()
+        }
+    }
+
     private fun renderHome(
         width: Int,
         height: Int,
@@ -159,7 +229,12 @@ class DesktopHomeDeckRenderTest {
 }
 
 @Composable
-private fun HomeRenderHarness() {
+private fun HomeRenderHarness(
+    durationMinutes: Int = 25,
+    active: Boolean = false,
+    onSelectDuration: (Int) -> Unit = {},
+    onStart: () -> Unit = {},
+) {
     val tokens = LocalAnchorTokens.current
     val scope = rememberCoroutineScope()
     val routingSession = remember { DesktopRoutingSession(scope) }
@@ -223,15 +298,15 @@ private fun HomeRenderHarness() {
                     currentTask = sampleTasks.first(),
                     tasks = sampleTasks,
                     funLinks = emptyList(),
-                    isFocusActive = false,
-                    remainingSeconds = 25 * 60,
-                    durationMinutes = 25,
+                    isFocusActive = active,
+                    remainingSeconds = durationMinutes * 60,
+                    durationMinutes = durationMinutes,
                     todayFocusMinutes = 45,
                     deflectedCount = 6,
                     streakDays = 4,
-                    onStartFocus = {},
+                    onStartFocus = onStart,
                     onOpenDurationPicker = {},
-                    onLaunchMomentumPreset = {},
+                    onSelectDuration = onSelectDuration,
                     thoughtCaptureState = DesktopThoughtCaptureState(),
                     onThoughtDraftChange = {},
                     onCaptureThought = {},

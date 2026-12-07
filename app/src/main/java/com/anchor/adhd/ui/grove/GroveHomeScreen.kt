@@ -1,40 +1,30 @@
 package com.anchor.adhd.ui.grove
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,15 +35,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anchor.adhd.data.model.CheckInTag
@@ -61,7 +50,6 @@ import com.anchor.adhd.data.model.EnergyLevel
 import com.anchor.adhd.domain.CheckInCodec
 import com.anchor.adhd.domain.GroveLevel
 import com.anchor.adhd.service.FocusTimerState
-import com.anchor.adhd.ui.components.AnchorBeaconPlate
 import com.anchor.adhd.ui.components.AnchorChip
 import com.anchor.adhd.ui.components.AnchorHairline
 import com.anchor.adhd.ui.components.AnchorListRow
@@ -71,8 +59,9 @@ import com.anchor.adhd.ui.components.AnchorTodayTideStrip
 import com.anchor.adhd.ui.components.AnchorWell
 import com.anchor.adhd.ui.components.CelebrationEffect
 import com.anchor.adhd.ui.components.CustomDurationDialog
-import com.anchor.adhd.ui.components.HarborCtaButton
 import com.anchor.adhd.ui.components.HarborEmptyState
+import com.anchor.adhd.ui.components.HomeFocusPanel
+import com.anchor.adhd.ui.components.HomeFocusStatus
 import com.anchor.adhd.ui.copy.AppCopy
 import com.anchor.adhd.ui.theme.AnchorSpacing
 import com.anchor.adhd.ui.theme.LocalAnchorTokens
@@ -99,7 +88,7 @@ private fun formatAndroidHomeSummary(sessionsToday: Int, minutesToday: Int): Str
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun GroveHomeScreen(
     vm: AnchorViewModel,
@@ -125,23 +114,22 @@ fun GroveHomeScreen(
     val focusDurations by vm.focusDurations.collectAsState()
     val timerState by vm.timerState.collectAsState()
 
-    var showAllLater by remember { mutableStateOf(false) }
+    var showAllLater by rememberSaveable { mutableStateOf(false) }
     var showCelebration by remember { mutableStateOf(false) }
     var showCustomDurationDialog by remember { mutableStateOf(false) }
-    var selectedWorkMinutes by remember(focusDurations.first) { mutableIntStateOf(focusDurations.first) }
+    var selectedWorkMinutes by rememberSaveable(focusDurations.first) { mutableIntStateOf(focusDurations.first) }
 
     val vitalityStage = GroveLevel.vitalityStageForWeeklySessions(weekly.focusSessions)
     val stageLabel = GroveLevel.vitalityLabel(vitalityStage)
     val greeting = remember { homeGreetingForHour(LocalTime.now().hour) }
-    val isSessionActive = timerState.phase != FocusTimerState.Phase.IDLE
-    val isWorkPhase = timerState.phase != FocusTimerState.Phase.BREAK
-    val statusAccent = if (isSessionActive && !isWorkPhase) tokens.sage else tokens.beaconPlateCta
-    val statusLabel =
-        when {
-            isSessionActive && isWorkPhase -> "Focus active"
-            isSessionActive && !isWorkPhase -> "Break active"
-            else -> "Next action"
-        }
+    val status = when (timerState.phase) {
+        FocusTimerState.Phase.IDLE -> HomeFocusStatus.Ready
+        FocusTimerState.Phase.WORK -> HomeFocusStatus.Focusing
+        FocusTimerState.Phase.BREAK -> HomeFocusStatus.OnBreak
+    }
+    val ready = status == HomeFocusStatus.Ready
+    val displayedTask = now.task?.takeIf { ready || it.id == timerState.taskId }
+    val queuedTasks = if (ready) later else later.filterNot { it.id == timerState.taskId }
 
     LaunchedEffect(Unit) {
         vm.openMorningRitualIfNeeded()
@@ -193,255 +181,90 @@ fun GroveHomeScreen(
             Column(
                 modifier = Modifier
                     .padding(horizontal = AnchorSpacing.screenHorizontal)
-                    .padding(bottom = 96.dp),
+                    .padding(bottom = AnchorSpacing.screenHorizontal),
                 verticalArrangement = Arrangement.spacedBy(AnchorSpacing.sectionGap)
             ) {
-                // Next action
-                AnchorBeaconPlate(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(statusAccent)
-                            )
-                            Text(
-                                text = statusLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = statusAccent,
-                                maxLines = 1
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(AnchorSpacing.radiusChip))
-                                .clickable(role = Role.Button, onClickLabel = "Choose focus duration") {
-                                    showCustomDurationDialog = true
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(AnchorSpacing.radiusChip),
-                                color = tokens.beaconPlatePill,
-                                border = BorderStroke(1.dp, tokens.beaconPlateBorder),
-                                shadowElevation = 0.dp,
-                                tonalElevation = 0.dp
+                HomeFocusPanel(
+                    status = status,
+                    taskTitle = if (ready) displayedTask?.title ?: now.routine?.name else timerState.taskTitle,
+                    taskNote = displayedTask?.notes?.lineSequence()?.map(String::trim)?.firstOrNull(String::isNotEmpty)
+                        ?: now.routine?.cue?.takeIf { ready && it.isNotBlank() },
+                    durationMinutes = selectedWorkMinutes,
+                    remainingSeconds = timerState.remainingSeconds,
+                    totalSeconds = if (status == HomeFocusStatus.OnBreak) timerState.breakMinutes * 60 else timerState.totalWorkSeconds,
+                    onPrimaryAction = {
+                        if (ready) vm.startHomeFocus(selectedWorkMinutes, focusDurations.second, displayedTask?.id)
+                        else vm.openFocusTab()
+                    },
+                    onSelectDuration = { selectedWorkMinutes = it },
+                    onChooseCustomDuration = { showCustomDurationDialog = true },
+                    secondaryActions = {
+                        displayedTask?.let { task ->
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Timer,
-                                        contentDescription = null,
-                                        tint = tokens.beaconPlateInk2,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "${selectedWorkMinutes}m",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        color = tokens.beaconPlateInk,
-                                        maxLines = 1
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Outlined.Edit,
-                                        contentDescription = null,
-                                        tint = tokens.beaconPlateInk2,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    val title = now.task?.title ?: now.routine?.name ?: "Ready to anchor"
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = tokens.beaconPlateInk,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    val firstStep = now.task?.notes
-                        ?.lineSequence()
-                        ?.map(String::trim)
-                        ?.firstOrNull { it.isNotEmpty() }
-                        ?: now.routine?.cue?.takeIf { it.isNotBlank() }
-                    if (firstStep != null) {
-                        Text(
-                            text = firstStep,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = tokens.beaconPlateInk2,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (isSessionActive) {
-                        val totalSecs = (if (isWorkPhase) timerState.totalWorkSeconds else timerState.breakMinutes * 60).coerceAtLeast(1)
-                        val remainingSecs = timerState.remainingSeconds.coerceAtLeast(0)
-                        val tideProgress = (1f - remainingSecs.toFloat() / totalSecs).coerceIn(0f, 1f)
-                        val mins = remainingSecs / 60
-                        val secs = remainingSecs % 60
-                        val timeText = "${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isWorkPhase) "Focus tide" else "Break tide",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = tokens.beaconPlateInk2
-                            )
-                            Text(
-                                text = timeText,
-                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                color = tokens.beaconPlateInk
-                            )
-                        }
-
-                        LinearProgressIndicator(
-                            progress = { tideProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(AnchorSpacing.radiusPill)),
-                            color = statusAccent,
-                            trackColor = tokens.beaconPlatePill
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    if (isSessionActive) {
-                        val remainingMin = (timerState.remainingSeconds / 60).coerceAtLeast(1)
-                        val phaseLabel = if (isWorkPhase) "Open focus" else "Open break"
-                        HarborCtaButton(
-                            onClick = { vm.openFocusTab() },
-                            onBeaconPlate = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Timer,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "$phaseLabel ($remainingMin min left)",
-                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                            )
-                        }
-                    } else {
-                        HarborCtaButton(
-                            onClick = { vm.startFocus(selectedWorkMinutes, focusDurations.second, now.task?.id) },
-                            onBeaconPlate = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Start $selectedWorkMinutes min focus",
-                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                            )
-                        }
-                    }
-
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        now.task?.let { task ->
-                            AnchorQuietButton(
-                                label = "Mark done",
-                                onClick = {
-                                    vm.completeTask(task.id)
-                                    showCelebration = true
-                                },
-                                outlined = false,
-                                tint = tokens.beaconPlateInk2
-                            )
-                        }
-                        val currentTask = now.task
-                        AnchorQuietButton(
-                            label = if (currentTask != null) "Break down with Captain" else "Ask Captain",
-                            onClick = {
-                                if (currentTask != null) {
-                                    vm.openTaskDetail(currentTask)
-                                    vm.breakdownTask(currentTask.title)
-                                } else {
-                                    onOpenChat()
-                                }
-                            },
-                            outlined = false,
-                            tint = tokens.beaconPlateCaptain,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
+                                AnchorQuietButton(
+                                    label = "Mark done",
+                                    onClick = {
+                                        vm.completeTask(task.id)
+                                        showCelebration = true
+                                    },
+                                    outlined = false,
+                                    tint = tokens.beaconPlateInk2
+                                )
+                                AnchorQuietButton(
+                                    label = "Break down task",
+                                    onClick = {
+                                        vm.openTaskDetail(task)
+                                        vm.breakdownTask(task.title)
+                                    },
+                                    outlined = false,
+                                    tint = tokens.beaconPlateCaptain
                                 )
                             }
-                        )
+                        }
                     }
-                }
-
-                AnchorTodayTideStrip(
-                    todayMinutes = todayFocusMinutes,
-                    goalMinutes = focusDurations.first.coerceAtLeast(15),
-                    stageLabel = stageLabel
                 )
 
-                // Quick start duration presets
-                AnchorWell(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AnchorSectionHeader(
-                        title = "Quick start",
-                        trailingLabel = "Session length"
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val captureShape = RoundedCornerShape(AnchorSpacing.radiusButton)
+                    Surface(
+                        modifier = Modifier
+                            .clip(captureShape)
+                            .combinedClickable(
+                                role = Role.Button,
+                                onClickLabel = "Open capture",
+                                onLongClickLabel = "Open Captain",
+                                onLongClick = onOpenThink,
+                                onClick = onPanicDump
+                            ),
+                        shape = captureShape,
+                        color = tokens.paper2,
+                        contentColor = tokens.ink
                     ) {
-                        listOf(3 to "3m", 15 to "15m", 25 to "25m", 50 to "50m").forEach { (minutes, label) ->
-                            AnchorChip(
-                                label = label,
-                                selected = selectedWorkMinutes == minutes,
-                                onClick = { selectedWorkMinutes = minutes }
-                            )
+                        Row(
+                            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("Capture", style = MaterialTheme.typography.labelLarge)
                         }
-                        AnchorChip(
-                            label = "Custom",
-                            selected = selectedWorkMinutes !in listOf(3, 15, 25, 50),
-                            onClick = { showCustomDurationDialog = true }
-                        )
                     }
+                    AnchorQuietButton(
+                        label = "Ask Captain",
+                        onClick = onOpenChat,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        outlined = false,
+                        tint = if (tokens.isDark) tokens.captain else tokens.captainInk,
+                        leadingIcon = {
+                            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    )
                 }
 
                 // 4. Later today & replan (Level 1 hairline rows directly on canvas)
@@ -452,7 +275,7 @@ fun GroveHomeScreen(
                         onTrailingClick = onOpenInbox
                     )
 
-                    if (later.isEmpty() && replan.isEmpty() && dueSoon.isEmpty()) {
+                    if (queuedTasks.isEmpty() && replan.isEmpty() && dueSoon.isEmpty()) {
                         HarborEmptyState(
                             title = "Nothing else queued today",
                             message = "Capture a thought or pull a task from your inbox whenever you are ready.",
@@ -460,9 +283,9 @@ fun GroveHomeScreen(
                             onAction = onOpenInbox
                         )
                     } else {
-                        val visibleLater = if (showAllLater) later else later.take(3)
+                        val visibleLater = if (showAllLater) queuedTasks else queuedTasks.take(3)
                         visibleLater.forEachIndexed { index, item ->
-                            val hasMoreRows = index < visibleLater.lastIndex || (later.size <= 3 && replan.isNotEmpty())
+                            val hasMoreRows = index < visibleLater.lastIndex || (replan.isNotEmpty() && (showAllLater || queuedTasks.size <= 3))
                             AnchorListRow(
                                 title = item.title,
                                 subtitle = item.notes
@@ -470,33 +293,41 @@ fun GroveHomeScreen(
                                     .map(String::trim)
                                     .firstOrNull { it.isNotEmpty() },
                                 trailingText = "${item.durationMinutes}m",
+                                onClick = { vm.openTaskDetail(item) },
                                 minHeight = 48.dp,
                                 showDivider = hasMoreRows,
+                                leading = {
+                                    IconButton(
+                                        onClick = {
+                                            vm.completeTask(item.id)
+                                            showCelebration = true
+                                        },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.RadioButtonUnchecked,
+                                            contentDescription = "Complete ${item.title}",
+                                            tint = tokens.muted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                },
                                 trailing = {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (ready) {
                                         AnchorQuietButton(
                                             label = "Focus",
-                                            onClick = { vm.startFocus(workMinutes = item.durationMinutes, taskId = item.id) },
+                                            onClick = { vm.startHomeFocus(item.durationMinutes, focusDurations.second, item.id) },
                                             outlined = false,
                                             tint = tokens.primary
-                                        )
-                                        AnchorQuietButton(
-                                            label = "Done",
-                                            onClick = {
-                                                vm.completeTask(item.id)
-                                                showCelebration = true
-                                            },
-                                            outlined = false,
-                                            tint = tokens.muted
                                         )
                                     }
                                 }
                             )
                         }
 
-                        if (later.size > 3) {
+                        if (queuedTasks.size > 3) {
                             AnchorQuietButton(
-                                label = if (showAllLater) "Show fewer" else "Show all (${later.size})",
+                                label = if (showAllLater) "Show fewer" else "Show all (${queuedTasks.size})",
                                 onClick = { showAllLater = !showAllLater },
                                 outlined = false,
                                 tint = tokens.primary
@@ -534,6 +365,12 @@ fun GroveHomeScreen(
                         }
                     }
                 }
+
+                AnchorTodayTideStrip(
+                    todayMinutes = todayFocusMinutes,
+                    goalMinutes = focusDurations.first.coerceAtLeast(15),
+                    stageLabel = stageLabel
+                )
 
                 // 5. Daily check-in well
                 AnchorWell(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -611,33 +448,6 @@ fun GroveHomeScreen(
                     onOpenSettings = onOpenSettings
                 )
             }
-        }
-
-        val captureContentColor = if (tokens.isDark) tokens.captain else tokens.captainInk
-        ExtendedFloatingActionButton(
-            onClick = onPanicDump,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(AnchorSpacing.screenHorizontal)
-                .pointerInput(onOpenThink) {
-                    detectTapGestures(onLongPress = { onOpenThink() })
-                },
-            shape = RoundedCornerShape(AnchorSpacing.radiusButton),
-            containerColor = tokens.captainSoft,
-            contentColor = captureContentColor,
-            elevation = FloatingActionButtonDefaults.elevation(
-                defaultElevation = 0.dp,
-                pressedElevation = 0.dp,
-                focusedElevation = 0.dp,
-                hoveredElevation = 0.dp
-            )
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Capture",
-                style = MaterialTheme.typography.labelLarge
-            )
         }
 
         if (showCustomDurationDialog) {

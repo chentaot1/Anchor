@@ -17,8 +17,8 @@ android {
         applicationId = if (providers.gradleProperty("anchorUiPreview").isPresent) "com.anchor.adhd.uipreview" else "com.anchor.adhd"
         minSdk = 28
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.1"
+        versionCode = 10
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

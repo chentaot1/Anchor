@@ -6,8 +6,8 @@ Anchor is an offline-first planner for Android and Windows. Capture tasks, choos
 
 | Platform | Download |
 | --- | --- |
-| Windows 11 · v1.0.1 | [MSI installer](https://github.com/chentaot1/Anchor/releases/download/desktop-v1.0.1/anchor-desktop-1.0.1-setup.msi) · [EXE installer](https://github.com/chentaot1/Anchor/releases/download/desktop-v1.0.1/anchor-desktop-1.0.1.exe) |
-| Android 9+ · v1.0.1 | [Signed APK for ARM64](https://github.com/chentaot1/Anchor/releases/download/android-v1.0.1/anchor-android-1.0.1.apk) |
+| Windows 11 · v1.0.2 | [MSI installer](https://github.com/chentaot1/Anchor/releases/download/desktop-v1.0.2/anchor-desktop-1.0.2-setup.msi) · [EXE installer](https://github.com/chentaot1/Anchor/releases/download/desktop-v1.0.2/anchor-desktop-1.0.2.exe) |
+| Android 9+ · v1.0.2 | [Signed APK for ARM64](https://github.com/chentaot1/Anchor/releases/download/android-v1.0.2/anchor-android-1.0.2.apk) |
 
 [Release notes and older versions](https://github.com/chentaot1/Anchor/releases)
 

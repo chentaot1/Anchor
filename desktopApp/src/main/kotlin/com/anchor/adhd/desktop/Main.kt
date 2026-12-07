@@ -1297,8 +1297,13 @@ internal fun DesktopAnchorApp(
                                     }
                                 },
                                 onOpenDurationPicker = { showDurationPicker = true },
-                                onLaunchMomentumPreset = { minutes ->
-                                    startTaskFocus(minutes)
+                                onSelectDuration = { minutes ->
+                                    if (timerRecoveryReady && !isFocusActive && isWorkPhase && !focusLedger.isOpen) {
+                                        durationMinutes = minutes
+                                        savedWorkDurationMinutes = minutes
+                                        remainingSeconds = minutes * 60
+                                        countdown.reset(remainingSeconds)
+                                    }
                                 },
                                 thoughtCaptureState = thoughtCaptureState,
                                 onThoughtDraftChange = thoughtCapture::edit,
